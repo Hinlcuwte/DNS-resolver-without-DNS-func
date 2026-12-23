@@ -1,0 +1,77 @@
+============================================================
+DOMAIN: hust.edu.vn
+============================================================
+
+--- Custom Iterative Resolver Trace ---
+==> Resolving hust.edu.vn (starting from root servers)
+  Query #1: hust.edu.vn -> a.root-servers.net (198.41.0.4) | 493B in 241.3ms | NOERROR [TC=1] (AN=0, NS=8, AR=15)
+    [REFERRAL] zone=vn -> c.dns-servers.vn(203.119.38.105), a.dns-servers.vn(194.0.1.18), e.dns-servers.vn(203.119.60.105) (+5 more)
+  Query #2: hust.edu.vn -> c.dns-servers.vn (203.119.38.105) | 98B in 25.4ms | NOERROR (AN=0, NS=2, AR=2)
+    [REFERRAL] zone=hust.edu.vn -> dns.hust.edu.vn(202.191.57.194), dns1.hust.edu.vn(202.191.56.194)
+  Query #3: hust.edu.vn -> dns.hust.edu.vn (202.191.57.194) | 45B in 3.3ms | NOERROR [AA=1] (AN=1, NS=0, AR=0)
+    [ANSWER] hust.edu.vn -> 202.191.59.134 (TTL=3600s)
+
+--- Custom Iterative Resolver Summary ---
+RCODE          : NOERROR (0)
+CNAME chain    : (none)
+IPv4 A records : 202.191.59.134
+Queries (hops) : 3
+Glue lookups   : 0
+CNAME restarts : 0
+Timeouts       : 0
+Elapsed time   : 270.4 ms
+
+--- System dig Output (dig hust.edu.vn A) ---
+; <<>> DiG 9.17.12 <<>> hust.edu.vn A
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 40180
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512
+;; QUESTION SECTION:
+;hust.edu.vn.			IN	A
+
+;; ANSWER SECTION:
+hust.edu.vn.		1339	IN	A	202.191.59.134
+
+;; Query time: 59 msec
+;; SERVER: 8.8.8.8#53(8.8.8.8) (UDP)
+;; WHEN: Wed Dec 23 16:31:11 SE Asia Standard Time 2026
+;; MSG SIZE  rcvd: 56
+
+--- System dig +trace +nodnssec Output ---
+; <<>> DiG 9.17.12 <<>> +trace +nodnssec hust.edu.vn A
+;; global options: +cmd
+.			87203	IN	NS	j.root-servers.net.
+.			87203	IN	NS	h.root-servers.net.
+.			87203	IN	NS	e.root-servers.net.
+.			87203	IN	NS	l.root-servers.net.
+.			87203	IN	NS	a.root-servers.net.
+.			87203	IN	NS	c.root-servers.net.
+.			87203	IN	NS	d.root-servers.net.
+.			87203	IN	NS	f.root-servers.net.
+.			87203	IN	NS	g.root-servers.net.
+.			87203	IN	NS	k.root-servers.net.
+.			87203	IN	NS	b.root-servers.net.
+.			87203	IN	NS	i.root-servers.net.
+.			87203	IN	NS	m.root-servers.net.
+;; Received 239 bytes from 8.8.8.8#53(8.8.8.8) in 61 ms
+
+vn.			172800	IN	NS	a.dns-servers.vn.
+vn.			172800	IN	NS	g.dns-servers.vn.
+vn.			172800	IN	NS	c.dns-servers.vn.
+vn.			172800	IN	NS	b.dns-servers.vn.
+vn.			172800	IN	NS	e.dns-servers.vn.
+vn.			172800	IN	NS	f.dns-servers.vn.
+vn.			172800	IN	NS	d.dns-servers.vn.
+vn.			172800	IN	NS	h.dns-servers.vn.
+;; Received 560 bytes from 192.36.148.17#53(i.root-servers.net) in 186 ms
+
+hust.edu.vn.		43200	IN	NS	dns.hust.edu.vn.
+hust.edu.vn.		43200	IN	NS	dns1.hust.edu.vn.
+;; Received 137 bytes from 203.119.68.105#53(f.dns-servers.vn) in 25 ms
+
+hust.edu.vn.		3600	IN	A	202.191.59.134
+;; Received 84 bytes from 202.191.57.194#53(dns.hust.edu.vn) in 3 ms

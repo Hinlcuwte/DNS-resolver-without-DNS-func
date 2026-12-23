@@ -1,0 +1,6 @@
+# Exclude local planning/checklist PDFs
+*.pdf
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]

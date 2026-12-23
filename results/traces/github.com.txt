@@ -1,0 +1,88 @@
+============================================================
+DOMAIN: github.com
+============================================================
+
+--- Custom Iterative Resolver Trace ---
+==> Resolving github.com (starting from root servers)
+  Query #1: github.com -> a.root-servers.net (198.41.0.4) | 488B in 251.7ms | NOERROR [TC=1] (AN=0, NS=13, AR=11)
+    [REFERRAL] zone=com -> l.gtld-servers.net(192.41.162.30), j.gtld-servers.net(192.48.79.30), h.gtld-servers.net(192.54.112.30) (+3 more)
+  Query #2: github.com -> l.gtld-servers.net (192.41.162.30) | 295B in 224.7ms | NOERROR (AN=0, NS=8, AR=2)
+    [REFERRAL] zone=github.com -> ns-421.awsdns-52.com(205.251.193.165)
+  Query #3: github.com -> ns-421.awsdns-52.com (205.251.193.165) | 267B in 3.5ms | NOERROR [AA=1] (AN=1, NS=8, AR=0)
+    [ANSWER] github.com -> 20.205.243.166 (TTL=60s)
+
+--- Custom Iterative Resolver Summary ---
+RCODE          : NOERROR (0)
+CNAME chain    : (none)
+IPv4 A records : 20.205.243.166
+Queries (hops) : 3
+Glue lookups   : 0
+CNAME restarts : 0
+Timeouts       : 0
+Elapsed time   : 480.5 ms
+
+--- System dig Output (dig github.com A) ---
+; <<>> DiG 9.17.12 <<>> github.com A
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 60459
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512
+;; QUESTION SECTION:
+;github.com.			IN	A
+
+;; ANSWER SECTION:
+github.com.		60	IN	A	20.6.7.17
+
+;; Query time: 58 msec
+;; SERVER: 8.8.8.8#53(8.8.8.8) (UDP)
+;; WHEN: Wed Dec 23 16:31:17 SE Asia Standard Time 2026
+;; MSG SIZE  rcvd: 55
+
+--- System dig +trace +nodnssec Output ---
+; <<>> DiG 9.17.12 <<>> +trace +nodnssec github.com A
+;; global options: +cmd
+.			87203	IN	NS	i.root-servers.net.
+.			87203	IN	NS	g.root-servers.net.
+.			87203	IN	NS	l.root-servers.net.
+.			87203	IN	NS	m.root-servers.net.
+.			87203	IN	NS	f.root-servers.net.
+.			87203	IN	NS	d.root-servers.net.
+.			87203	IN	NS	c.root-servers.net.
+.			87203	IN	NS	k.root-servers.net.
+.			87203	IN	NS	a.root-servers.net.
+.			87203	IN	NS	h.root-servers.net.
+.			87203	IN	NS	j.root-servers.net.
+.			87203	IN	NS	b.root-servers.net.
+.			87203	IN	NS	e.root-servers.net.
+;; Received 239 bytes from 8.8.8.8#53(8.8.8.8) in 58 ms
+
+com.			172800	IN	NS	a.gtld-servers.net.
+com.			172800	IN	NS	b.gtld-servers.net.
+com.			172800	IN	NS	c.gtld-servers.net.
+com.			172800	IN	NS	d.gtld-servers.net.
+com.			172800	IN	NS	e.gtld-servers.net.
+com.			172800	IN	NS	f.gtld-servers.net.
+com.			172800	IN	NS	g.gtld-servers.net.
+com.			172800	IN	NS	h.gtld-servers.net.
+com.			172800	IN	NS	i.gtld-servers.net.
+com.			172800	IN	NS	j.gtld-servers.net.
+com.			172800	IN	NS	k.gtld-servers.net.
+com.			172800	IN	NS	l.gtld-servers.net.
+com.			172800	IN	NS	m.gtld-servers.net.
+;; Received 835 bytes from 192.58.128.30#53(j.root-servers.net) in 53 ms
+
+github.com.		172800	IN	NS	ns-520.awsdns-01.net.
+github.com.		172800	IN	NS	ns-421.awsdns-52.com.
+github.com.		172800	IN	NS	ns-1707.awsdns-21.co.uk.
+github.com.		172800	IN	NS	ns-1283.awsdns-32.org.
+github.com.		172800	IN	NS	dns1.p08.nsone.net.
+github.com.		172800	IN	NS	dns2.p08.nsone.net.
+github.com.		172800	IN	NS	dns3.p08.nsone.net.
+github.com.		172800	IN	NS	dns4.p08.nsone.net.
+;; Received 306 bytes from 192.26.92.30#53(c.gtld-servers.net) in 237 ms
+
+github.com.		60	IN	A	20.205.243.166
+;; Received 55 bytes from 198.51.44.72#53(dns3.p08.nsone.net) in 57 ms

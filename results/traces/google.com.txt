@@ -1,0 +1,94 @@
+============================================================
+DOMAIN: google.com
+============================================================
+
+--- Custom Iterative Resolver Trace ---
+==> Resolving google.com (starting from root servers)
+  Query #1: google.com -> a.root-servers.net (198.41.0.4) | 488B in 242.2ms | NOERROR [TC=1] (AN=0, NS=13, AR=11)
+    [REFERRAL] zone=com -> l.gtld-servers.net(192.41.162.30), j.gtld-servers.net(192.48.79.30), h.gtld-servers.net(192.54.112.30) (+3 more)
+  Query #2: google.com -> l.gtld-servers.net (192.41.162.30) | 276B in 221.8ms | NOERROR (AN=0, NS=4, AR=8)
+    [REFERRAL] zone=google.com -> ns2.google.com(216.239.34.10), ns1.google.com(216.239.32.10), ns3.google.com(216.239.36.10) (+1 more)
+  Query #3: google.com -> ns2.google.com (216.239.34.10) | 124B in 66.7ms | NOERROR [AA=1] (AN=6, NS=0, AR=0)
+    [ANSWER] google.com -> 74.125.200.102, 74.125.200.139, 74.125.200.138, 74.125.200.100, 74.125.200.113, 74.125.200.101 (TTL=300s)
+
+--- Custom Iterative Resolver Summary ---
+RCODE          : NOERROR (0)
+CNAME chain    : (none)
+IPv4 A records : 74.125.200.102, 74.125.200.139, 74.125.200.138, 74.125.200.100, 74.125.200.113, 74.125.200.101
+Queries (hops) : 3
+Glue lookups   : 0
+CNAME restarts : 0
+Timeouts       : 0
+Elapsed time   : 531.3 ms
+
+--- System dig Output (dig google.com A) ---
+; <<>> DiG 9.17.12 <<>> google.com A
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 29760
+;; flags: qr rd ra; QUERY: 1, ANSWER: 6, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512
+;; QUESTION SECTION:
+;google.com.			IN	A
+
+;; ANSWER SECTION:
+google.com.		62	IN	A	74.125.24.102
+google.com.		62	IN	A	74.125.24.101
+google.com.		62	IN	A	74.125.24.139
+google.com.		62	IN	A	74.125.24.113
+google.com.		62	IN	A	74.125.24.138
+google.com.		62	IN	A	74.125.24.100
+
+;; Query time: 60 msec
+;; SERVER: 8.8.8.8#53(8.8.8.8) (UDP)
+;; WHEN: Wed Dec 23 16:31:13 SE Asia Standard Time 2026
+;; MSG SIZE  rcvd: 135
+
+--- System dig +trace +nodnssec Output ---
+; <<>> DiG 9.17.12 <<>> +trace +nodnssec google.com A
+;; global options: +cmd
+.			87203	IN	NS	b.root-servers.net.
+.			87203	IN	NS	a.root-servers.net.
+.			87203	IN	NS	m.root-servers.net.
+.			87203	IN	NS	d.root-servers.net.
+.			87203	IN	NS	i.root-servers.net.
+.			87203	IN	NS	g.root-servers.net.
+.			87203	IN	NS	j.root-servers.net.
+.			87203	IN	NS	f.root-servers.net.
+.			87203	IN	NS	c.root-servers.net.
+.			87203	IN	NS	l.root-servers.net.
+.			87203	IN	NS	k.root-servers.net.
+.			87203	IN	NS	h.root-servers.net.
+.			87203	IN	NS	e.root-servers.net.
+;; Received 239 bytes from 8.8.8.8#53(8.8.8.8) in 53 ms
+
+com.			172800	IN	NS	l.gtld-servers.net.
+com.			172800	IN	NS	c.gtld-servers.net.
+com.			172800	IN	NS	a.gtld-servers.net.
+com.			172800	IN	NS	g.gtld-servers.net.
+com.			172800	IN	NS	b.gtld-servers.net.
+com.			172800	IN	NS	k.gtld-servers.net.
+com.			172800	IN	NS	h.gtld-servers.net.
+com.			172800	IN	NS	i.gtld-servers.net.
+com.			172800	IN	NS	e.gtld-servers.net.
+com.			172800	IN	NS	f.gtld-servers.net.
+com.			172800	IN	NS	d.gtld-servers.net.
+com.			172800	IN	NS	m.gtld-servers.net.
+com.			172800	IN	NS	j.gtld-servers.net.
+;; Received 863 bytes from 192.36.148.17#53(i.root-servers.net) in 171 ms
+
+google.com.		172800	IN	NS	ns2.google.com.
+google.com.		172800	IN	NS	ns1.google.com.
+google.com.		172800	IN	NS	ns3.google.com.
+google.com.		172800	IN	NS	ns4.google.com.
+;; Received 287 bytes from 192.55.83.30#53(m.gtld-servers.net) in 222 ms
+
+google.com.		300	IN	A	74.125.200.100
+google.com.		300	IN	A	74.125.200.101
+google.com.		300	IN	A	74.125.200.113
+google.com.		300	IN	A	74.125.200.102
+google.com.		300	IN	A	74.125.200.138
+google.com.		300	IN	A	74.125.200.139
+;; Received 135 bytes from 216.239.34.10#53(ns2.google.com) in 69 ms

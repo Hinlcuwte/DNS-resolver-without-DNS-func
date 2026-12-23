@@ -1,0 +1,106 @@
+============================================================
+DOMAIN: mit.edu
+============================================================
+
+--- Custom Iterative Resolver Trace ---
+==> Resolving mit.edu (starting from root servers)
+  Query #1: mit.edu -> a.root-servers.net (198.41.0.4) | 512B in 244.7ms | NOERROR [TC=1] (AN=0, NS=13, AR=12)
+    [REFERRAL] zone=edu -> d.edu-servers.net(192.31.80.30), b.edu-servers.net(192.33.14.30), f.edu-servers.net(192.35.51.30) (+3 more)
+  Query #2: mit.edu -> d.edu-servers.net (192.31.80.30) | 192B in 248.8ms | NOERROR (AN=0, NS=8, AR=0)
+    [NO-GLUE] zone=mit.edu returned NS without A glue: usw2.akam.net, asia1.akam.net, asia2.akam.net, use2.akam.net (+4 more)
+    [GLUE-LOOKUP] Resolving nameserver IP for usw2.akam.net...
+  ==> Resolving usw2.akam.net (starting from root servers)
+    Query #3: usw2.akam.net -> a.root-servers.net (198.41.0.4) | 488B in 233.0ms | NOERROR [TC=1] (AN=0, NS=13, AR=11)
+      [REFERRAL] zone=net -> m.gtld-servers.net(192.55.83.30), k.gtld-servers.net(192.52.178.30), b.gtld-servers.net(192.33.14.30) (+3 more)
+    Query #4: usw2.akam.net -> m.gtld-servers.net (192.55.83.30) | 504B in 221.0ms | NOERROR [TC=1] (AN=0, NS=8, AR=14)
+      [REFERRAL] zone=akam.net -> a18-67.akam.net(95.101.36.67), a28-67.akam.net(95.100.173.67), a22-67.akam.net(23.211.61.67) (+4 more)
+    Query #5: usw2.akam.net -> a18-67.akam.net (95.101.36.67) | 47B in 19.7ms | NOERROR [AA=1] (AN=1, NS=0, AR=0)
+      [ANSWER] usw2.akam.net -> 184.26.161.64 (TTL=90000s)
+    [GLUE-FOUND] usw2.akam.net -> 184.26.161.64
+    [GLUE-LOOKUP] Resolving nameserver IP for asia1.akam.net...
+  ==> Resolving asia1.akam.net (starting from root servers)
+    Query #6: asia1.akam.net -> a.root-servers.net (198.41.0.4) | 489B in 247.7ms | NOERROR [TC=1] (AN=0, NS=13, AR=11)
+      [REFERRAL] zone=net -> m.gtld-servers.net(192.55.83.30), k.gtld-servers.net(192.52.178.30), b.gtld-servers.net(192.33.14.30) (+3 more)
+    Query #7: asia1.akam.net -> m.gtld-servers.net (192.55.83.30) | 505B in 221.7ms | NOERROR [TC=1] (AN=0, NS=8, AR=14)
+      [REFERRAL] zone=akam.net -> a18-67.akam.net(95.101.36.67), a28-67.akam.net(95.100.173.67), a22-67.akam.net(23.211.61.67) (+4 more)
+    Query #8: asia1.akam.net -> a18-67.akam.net (95.101.36.67) | 48B in 24.1ms | NOERROR [AA=1] (AN=1, NS=0, AR=0)
+      [ANSWER] asia1.akam.net -> 95.100.175.64 (TTL=90000s)
+    [GLUE-FOUND] asia1.akam.net -> 95.100.175.64
+  Query #9: mit.edu -> usw2.akam.net (184.26.161.64) | 41B in 28.2ms | NOERROR [AA=1] (AN=1, NS=0, AR=0)
+    [ANSWER] mit.edu -> 184.84.55.146 (TTL=20s)
+
+--- Custom Iterative Resolver Summary ---
+RCODE          : NOERROR (0)
+CNAME chain    : (none)
+IPv4 A records : 184.84.55.146
+Queries (hops) : 9
+Glue lookups   : 2
+CNAME restarts : 0
+Timeouts       : 0
+Elapsed time   : 1490.1 ms
+
+--- System dig Output (dig mit.edu A) ---
+; <<>> DiG 9.17.12 <<>> mit.edu A
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 75
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512
+;; QUESTION SECTION:
+;mit.edu.			IN	A
+
+;; ANSWER SECTION:
+mit.edu.		20	IN	A	23.49.120.120
+
+;; Query time: 167 msec
+;; SERVER: 8.8.8.8#53(8.8.8.8) (UDP)
+;; WHEN: Wed Dec 23 16:31:21 SE Asia Standard Time 2026
+;; MSG SIZE  rcvd: 52
+
+--- System dig +trace +nodnssec Output ---
+; <<>> DiG 9.17.12 <<>> +trace +nodnssec mit.edu A
+;; global options: +cmd
+.			87203	IN	NS	b.root-servers.net.
+.			87203	IN	NS	f.root-servers.net.
+.			87203	IN	NS	k.root-servers.net.
+.			87203	IN	NS	c.root-servers.net.
+.			87203	IN	NS	h.root-servers.net.
+.			87203	IN	NS	e.root-servers.net.
+.			87203	IN	NS	l.root-servers.net.
+.			87203	IN	NS	g.root-servers.net.
+.			87203	IN	NS	m.root-servers.net.
+.			87203	IN	NS	a.root-servers.net.
+.			87203	IN	NS	j.root-servers.net.
+.			87203	IN	NS	i.root-servers.net.
+.			87203	IN	NS	d.root-servers.net.
+;; Received 239 bytes from 8.8.8.8#53(8.8.8.8) in 62 ms
+
+edu.			172800	IN	NS	g.edu-servers.net.
+edu.			172800	IN	NS	d.edu-servers.net.
+edu.			172800	IN	NS	j.edu-servers.net.
+edu.			172800	IN	NS	b.edu-servers.net.
+edu.			172800	IN	NS	c.edu-servers.net.
+edu.			172800	IN	NS	h.edu-servers.net.
+edu.			172800	IN	NS	a.edu-servers.net.
+edu.			172800	IN	NS	e.edu-servers.net.
+edu.			172800	IN	NS	i.edu-servers.net.
+edu.			172800	IN	NS	l.edu-servers.net.
+edu.			172800	IN	NS	m.edu-servers.net.
+edu.			172800	IN	NS	f.edu-servers.net.
+edu.			172800	IN	NS	k.edu-servers.net.
+;; Received 859 bytes from 192.112.36.4#53(g.root-servers.net) in 113 ms
+
+mit.edu.		172800	IN	NS	usw2.akam.net.
+mit.edu.		172800	IN	NS	asia1.akam.net.
+mit.edu.		172800	IN	NS	asia2.akam.net.
+mit.edu.		172800	IN	NS	use2.akam.net.
+mit.edu.		172800	IN	NS	ns1-37.akam.net.
+mit.edu.		172800	IN	NS	ns1-173.akam.net.
+mit.edu.		172800	IN	NS	eur5.akam.net.
+mit.edu.		172800	IN	NS	use5.akam.net.
+;; Received 203 bytes from 192.48.79.30#53(j.edu-servers.net) in 215 ms
+
+mit.edu.		20	IN	A	184.84.55.146
+;; Received 52 bytes from 95.100.175.64#53(asia1.akam.net) in 25 ms

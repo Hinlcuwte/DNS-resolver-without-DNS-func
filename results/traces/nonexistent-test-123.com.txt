@@ -1,0 +1,77 @@
+============================================================
+DOMAIN: nonexistent-test-123.com
+============================================================
+
+--- Custom Iterative Resolver Trace ---
+==> Resolving nonexistent-test-123.com (starting from root servers)
+  Query #1: nonexistent-test-123.com -> a.root-servers.net (198.41.0.4) | 502B in 246.6ms | NOERROR [TC=1] (AN=0, NS=13, AR=11)
+    [REFERRAL] zone=com -> l.gtld-servers.net(192.41.162.30), j.gtld-servers.net(192.48.79.30), h.gtld-servers.net(192.54.112.30) (+3 more)
+  Query #2: nonexistent-test-123.com -> l.gtld-servers.net (192.41.162.30) | 115B in 230.5ms | NXDOMAIN [AA=1] (AN=0, NS=1, AR=0)
+    [NXDOMAIN] nonexistent-test-123.com does not exist (authoritative: l.gtld-servers.net)
+
+--- Custom Iterative Resolver Summary ---
+RCODE          : NXDOMAIN (3)
+CNAME chain    : (none)
+IPv4 A records : (none)
+Queries (hops) : 2
+Glue lookups   : 0
+CNAME restarts : 0
+Timeouts       : 0
+Elapsed time   : 477.3 ms
+Error          : Domain does not exist (NXDOMAIN)
+
+--- System dig Output (dig nonexistent-test-123.com A) ---
+; <<>> DiG 9.17.12 <<>> nonexistent-test-123.com A
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 43257
+;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 512
+;; QUESTION SECTION:
+;nonexistent-test-123.com.	IN	A
+
+;; AUTHORITY SECTION:
+com.			900	IN	SOA	a.gtld-servers.net. nstld.verisign-grs.com. 1798018249 1800 900 604800 900
+
+;; Query time: 93 msec
+;; SERVER: 8.8.8.8#53(8.8.8.8) (UDP)
+;; WHEN: Wed Dec 23 16:31:19 SE Asia Standard Time 2026
+;; MSG SIZE  rcvd: 126
+
+--- System dig +trace +nodnssec Output ---
+; <<>> DiG 9.17.12 <<>> +trace +nodnssec nonexistent-test-123.com A
+;; global options: +cmd
+.			87203	IN	NS	i.root-servers.net.
+.			87203	IN	NS	l.root-servers.net.
+.			87203	IN	NS	e.root-servers.net.
+.			87203	IN	NS	c.root-servers.net.
+.			87203	IN	NS	a.root-servers.net.
+.			87203	IN	NS	d.root-servers.net.
+.			87203	IN	NS	h.root-servers.net.
+.			87203	IN	NS	g.root-servers.net.
+.			87203	IN	NS	j.root-servers.net.
+.			87203	IN	NS	f.root-servers.net.
+.			87203	IN	NS	k.root-servers.net.
+.			87203	IN	NS	m.root-servers.net.
+.			87203	IN	NS	b.root-servers.net.
+;; Received 239 bytes from 8.8.8.8#53(8.8.8.8) in 59 ms
+
+com.			172800	IN	NS	a.gtld-servers.net.
+com.			172800	IN	NS	b.gtld-servers.net.
+com.			172800	IN	NS	c.gtld-servers.net.
+com.			172800	IN	NS	d.gtld-servers.net.
+com.			172800	IN	NS	e.gtld-servers.net.
+com.			172800	IN	NS	f.gtld-servers.net.
+com.			172800	IN	NS	g.gtld-servers.net.
+com.			172800	IN	NS	h.gtld-servers.net.
+com.			172800	IN	NS	i.gtld-servers.net.
+com.			172800	IN	NS	j.gtld-servers.net.
+com.			172800	IN	NS	k.gtld-servers.net.
+com.			172800	IN	NS	l.gtld-servers.net.
+com.			172800	IN	NS	m.gtld-servers.net.
+;; Received 849 bytes from 193.0.14.129#53(k.root-servers.net) in 4 ms
+
+com.			900	IN	SOA	a.gtld-servers.net. nstld.verisign-grs.com. 1798018264 1800 900 604800 900
+;; Received 126 bytes from 192.5.6.30#53(a.gtld-servers.net) in 249 ms
