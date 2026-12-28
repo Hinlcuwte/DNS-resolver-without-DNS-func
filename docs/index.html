@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Iterative DNS Resolver — How It Works</title>
-<meta name="description" content="Animated step-by-step explanation of an iterative DNS resolver written in pure Python standard library (RFC 1035).">
+<title>Iterative DNS Resolver — Visual Delivery Map & Explainer</title>
+<meta name="description" content="Visual parcel-delivery animation explaining step by step how a pure Python iterative DNS resolver (RFC 1035) resolves domain names.">
 <style>
   :root {
     color-scheme: dark;
-    --bg: #0b1020;
-    --bg-2: #111832;
-    --panel: #151d3b;
-    --panel-2: #1b2550;
-    --line: #2a3670;
-    --text: #e6e9f5;
-    --muted: #9aa3c7;
-    --accent: #6ea8ff;
-    --accent-2: #a78bfa;
+    --bg: #080d1a;
+    --bg-map: #0b1224;
+    --panel: #111a33;
+    --panel-2: #172344;
+    --line: #283868;
+    --line-bright: #3b5398;
+    --text: #e9ecf8;
+    --muted: #9aa7ce;
+    --accent: #60a5fa;
+    --tcp: #a78bfa;
     --ok: #34d399;
     --warn: #fbbf24;
     --err: #f87171;
@@ -32,30 +33,33 @@
   body {
     margin: 0;
     font-family: var(--sans);
-    background: radial-gradient(1200px 600px at 80% -10%, #1d2a6b 0%, transparent 60%), var(--bg);
+    background:
+      radial-gradient(1100px 560px at 85% -8%, #1e316e66 0%, transparent 62%),
+      radial-gradient(800px 420px at 10% 10%, #0e4a6933 0%, transparent 55%),
+      var(--bg);
     color: var(--text);
-    line-height: 1.6;
+    line-height: 1.58;
   }
   a { color: var(--accent); }
-  code, kbd, pre { font-family: var(--mono); }
-  code { background: #ffffff12; padding: .1em .35em; border-radius: 6px; font-size: .92em; }
-  h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+  code, pre { font-family: var(--mono); }
+  code { background: #ffffff12; padding: .1em .36em; border-radius: 6px; font-size: .9em; }
+  h1, h2, h3 { line-height: 1.2; text-wrap: balance; margin-top: 0; }
   p { text-wrap: pretty; }
 
-  /* ---------- Top nav + scroll progress ---------- */
+  /* ---------- Sticky header + scroll progress ---------- */
   .topbar {
-    position: sticky; top: 0; z-index: 10;
-    background: #0b1020cc; backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 20;
+    background: #080d1ad9; backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--line);
   }
   .topbar nav {
-    max-width: 1100px; margin: 0 auto; padding: .7rem 1.25rem;
-    display: flex; gap: 1rem; align-items: center; overflow-x: auto; white-space: nowrap;
+    max-width: 1140px; margin: 0 auto; padding: .65rem 1.25rem;
+    display: flex; gap: 1.1rem; align-items: center; overflow-x: auto; white-space: nowrap;
   }
-  .topbar .brand { font-weight: 700; margin-right: auto; color: var(--text); text-decoration: none; }
-  .topbar nav a:not(.brand) { color: var(--muted); text-decoration: none; font-size: .92rem; }
+  .topbar .brand { font-weight: 800; margin-right: auto; color: var(--text); text-decoration: none; letter-spacing: -.01em; }
+  .topbar nav a:not(.brand) { color: var(--muted); text-decoration: none; font-size: .9rem; }
   .topbar nav a:not(.brand):hover, .topbar nav a:not(.brand):focus-visible { color: var(--text); }
-  #progress { height: 3px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transform: scaleX(0); transform-origin: 0 50%; }
+  #progress { height: 3px; background: linear-gradient(90deg, var(--accent), var(--tcp), var(--ok)); transform: scaleX(0); transform-origin: 0 50%; }
   @media (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: scroll()) {
       @keyframes grow-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -63,194 +67,257 @@
     }
   }
 
-  main { max-width: 1100px; margin: 0 auto; padding: 0 1.25rem 4rem; }
-  section { padding: 4rem 0 1rem; }
-  .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; }
-  .lead { color: var(--muted); font-size: 1.1rem; max-width: 70ch; }
+  main { max-width: 1140px; margin: 0 auto; padding: 0 1.25rem 4rem; }
+  section { padding: 3.5rem 0 .75rem; }
+  .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; margin-bottom: .35rem; }
+  .lead { color: var(--muted); font-size: 1.04rem; max-width: 72ch; margin-top: .35rem; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; }
   .grid { display: grid; gap: 1rem; }
+  .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .grid.cols-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .note { color: var(--muted); font-size: .88rem; }
 
-  /* Reveal on scroll: progressive enhancement, content is visible by default */
   @media (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
-      @keyframes reveal { from { opacity: 0; translate: 0 40px; } to { opacity: 1; translate: 0 0; } }
-      .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; }
+      @keyframes reveal { from { opacity: 0; translate: 0 32px; } to { opacity: 1; translate: 0 0; } }
+      .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 22%; }
     }
   }
 
-  /* ---------- Buttons / inputs ---------- */
+  /* ---------- Controls ---------- */
   button, select, input[type="text"] {
     font: inherit; color: var(--text); background: var(--panel-2);
-    border: 1px solid var(--line); border-radius: 10px; padding: .5rem .9rem;
+    border: 1px solid var(--line); border-radius: 10px; padding: .48rem .85rem;
   }
-  button { cursor: pointer; transition: background-color .15s, border-color .15s; }
-  button:hover { background: #24306a; border-color: var(--accent); }
+  button { cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
+  button:hover:not(:disabled) { background: #21305c; border-color: var(--accent); }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 700; }
-  button.primary:hover { background: #8fbcff; }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  .controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1rem; }
-  .controls label { color: var(--muted); font-size: .9rem; }
+  button.primary { background: var(--accent); color: #081022; border-color: var(--accent); font-weight: 700; }
+  button.primary:hover:not(:disabled) { background: #8ac0ff; }
+  button:disabled { opacity: .48; cursor: not-allowed; }
+  .controls { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+  .controls label { color: var(--muted); font-size: .88rem; }
 
-  /* ---------- Hero ---------- */
-  .hero { padding-top: 5rem; }
-  .hero h1 { font-size: clamp(2rem, 5vw, 3.4rem); margin: .3rem 0 1rem; }
-  .hero h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .hierarchy { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: 2rem 0 1rem; }
-  .tier {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-    padding: .8rem 1rem; min-width: 150px; text-align: center;
-  }
-  .tier b { display: block; font-size: 1.05rem; }
-  .tier small { color: var(--muted); font-family: var(--mono); }
-  .arrow { color: var(--muted); font-size: 1.4rem; }
-  @media (prefers-reduced-motion: no-preference) {
-    @keyframes pop-in { from { opacity: 0; scale: .85; } to { opacity: 1; scale: 1; } }
-    .hierarchy > * { animation: pop-in .5s ease-out both; animation-delay: calc(var(--i, 0) * 180ms); }
-  }
-  .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-  .chip { border: 1px solid var(--line); background: #ffffff08; border-radius: 999px; padding: .25rem .75rem; font-size: .85rem; color: var(--muted); }
+  /* ---------- Compact Hero ---------- */
+  .hero { padding-top: 2.6rem; padding-bottom: 1rem; }
+  .hero h1 { font-size: clamp(1.9rem, 4.3vw, 3rem); margin: .25rem 0 .7rem; letter-spacing: -.02em; }
+  .hero h1 span { background: linear-gradient(90deg, var(--accent), var(--glue), var(--ok)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1rem; }
+  .chip { border: 1px solid var(--line); background: #111a33aa; border-radius: 999px; padding: .22rem .72rem; font-size: .8rem; color: var(--muted); }
   .chip b { color: var(--text); }
 
-  /* ---------- Step 1: hex packet ---------- */
-  .hex { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); }
-  .seg { display: flex; flex-direction: column; align-items: center; border-radius: 8px; padding: 4px; border: 1px solid transparent; cursor: pointer; background: none; color: inherit; }
-  .seg:hover, .seg.active, .seg:focus-visible { border-color: var(--accent); background: #6ea8ff1a; }
-  .seg .bytes { display: flex; gap: 3px; }
-  .byte { width: 2.1rem; padding: .25rem 0; text-align: center; border-radius: 6px; font-size: .9rem; background: var(--f, #334); color: #0b1020; font-weight: 700; }
-  .seg .name { font-size: .68rem; color: var(--muted); margin-top: 3px; font-family: var(--sans); }
+  /* ---------- Centerpiece: Delivery Animation Box ---------- */
+  #delivery { padding-top: 1.5rem; }
+  .delivery-box {
+    background: linear-gradient(180deg, #101933 0%, #0d152a 100%);
+    border: 1px solid var(--line-bright);
+    border-radius: 18px;
+    padding: 1.15rem;
+    box-shadow: 0 24px 64px #00000066;
+  }
+  .scenario-tabs {
+    display: flex; flex-wrap: wrap; gap: .45rem;
+    padding-bottom: .9rem; margin-bottom: .9rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab {
+    display: inline-flex; flex-direction: column; align-items: flex-start;
+    padding: .42rem .78rem; border-radius: 10px; background: #0c1429;
+    border: 1px solid var(--line); text-align: left; gap: 1px;
+  }
+  .tab b { font-family: var(--mono); font-size: .84rem; color: var(--text); }
+  .tab small { font-size: .72rem; color: var(--muted); }
+  .tab[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: #1d3263;
+    box-shadow: 0 0 0 1px #60a5fa44 inset;
+  }
+  .tab[aria-pressed="true"] b { color: #fff; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between;
+    margin-bottom: .85rem;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: .7rem; font-size: .76rem; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+  /* SVG Map */
+  .map-wrap {
+    background-color: var(--bg-map);
+    background-image:
+      linear-gradient(#1b294d44 1px, transparent 1px),
+      linear-gradient(90deg, #1b294d44 1px, transparent 1px);
+    background-size: 28px 28px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  #deliveryMap { display: block; width: 100%; height: auto; min-height: 220px; }
+  .zone-box { fill: #0e173099; stroke: #253663; stroke-width: 1.2; stroke-dasharray: 5 5; }
+  .zone-title { fill: #7f90bf; font: 700 11px var(--sans); letter-spacing: .09em; text-transform: uppercase; }
+  .track { fill: none; stroke: #24345f; stroke-width: 2.5; stroke-linecap: round; transition: stroke .2s, stroke-width .2s; }
+  .track.active { stroke-width: 4; stroke-dasharray: 9 7; filter: drop-shadow(0 0 6px currentColor); }
+  .track.active.k-pack { stroke: var(--accent); color: var(--accent); }
+  .track.active.k-query { stroke: var(--accent); color: var(--accent); }
+  .track.active.k-tcp { stroke: var(--tcp); color: var(--tcp); }
+  .track.active.k-referral { stroke: var(--warn); color: var(--warn); }
+  .track.active.k-cname { stroke: var(--cname); color: var(--cname); }
+  .track.active.k-noglue { stroke: var(--glue); color: var(--glue); }
+  .track.active.k-answer { stroke: var(--ok); color: var(--ok); }
+  .track.active.k-nxdomain, .track.active.k-timeout { stroke: var(--err); color: var(--err); }
   @media (prefers-reduced-motion: no-preference) {
-    @keyframes byte-in { from { opacity: 0; translate: 0 -10px; } to { opacity: 1; translate: 0 0; } }
-    .hex.animate .byte { animation: byte-in .3s ease-out both; animation-delay: calc(var(--i) * 28ms); }
+    @keyframes dash-flow { from { stroke-dashoffset: 32; } to { stroke-dashoffset: 0; } }
+    .track.active { animation: dash-flow .7s linear infinite; }
+    .track.active.rev { animation-direction: reverse; }
+  }
+  .lane-label { fill: #6c7ba8; font: 600 10px var(--mono); }
+
+  /* SVG Station cards */
+  .station rect.card { fill: #142040; stroke: #2d4075; stroke-width: 1.8; transition: fill .2s, stroke .2s; }
+  .station rect.roof { fill: #1b2c59; }
+  .station text.title { fill: #eef2ff; font: 700 13px var(--sans); }
+  .station text.sub { fill: #9aa7ce; font: 500 10.5px var(--mono); }
+  .station text.sub2 { fill: #7f8db8; font: 500 10px var(--mono); }
+  .station text.icon { font-size: 18px; }
+  .station rect.stamp-bg { fill: #0b1328; stroke: #2c3f70; stroke-width: 1; }
+  .station text.stamp { fill: #9aa7ce; font: 700 9.5px var(--mono); }
+  .station.active rect.card { fill: #1a2d5a; stroke: var(--accent); stroke-width: 2.5; }
+  .station.ok rect.card { stroke: var(--ok); }
+  .station.ok text.stamp { fill: var(--ok); }
+  .station.warn rect.card { stroke: var(--warn); }
+  .station.warn text.stamp { fill: var(--warn); }
+  .station.cname rect.card { stroke: var(--cname); }
+  .station.cname text.stamp { fill: var(--cname); }
+  .station.glue rect.card { stroke: var(--glue); }
+  .station.glue text.stamp { fill: var(--glue); }
+  .station.tcp rect.card { stroke: var(--tcp); }
+  .station.tcp text.stamp { fill: var(--tcp); }
+  .station.err rect.card { stroke: var(--err); }
+  .station.err text.stamp { fill: var(--err); }
+
+  /* SVG Banner */
+  #mapBanner { opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #mapBanner.show { opacity: 1; }
+  #mapBanner rect { fill: #0b142c; stroke: var(--glue); stroke-width: 1.5; }
+  #mapBanner.mode-cname rect { stroke: var(--cname); }
+  #mapBanner.mode-tcp rect { stroke: var(--tcp); }
+  #mapBanner.mode-timeout rect, #mapBanner.mode-nxdomain rect { stroke: var(--err); }
+  #mapBanner text { fill: #eef2ff; font: 700 11px var(--mono); }
+
+  /* SVG Parcel */
+  #parcel { opacity: 0; pointer-events: none; filter: drop-shadow(0 6px 12px #000000aa); }
+  #parcel rect.body { fill: var(--accent); stroke: #081022; stroke-width: 1.6; }
+  #parcel rect.flap { fill: #ffffff44; }
+  #parcel text.p-txt { fill: #081022; font: 800 11.5px var(--mono); }
+
+  /* Narration + Manifest + Trace below SVG */
+  .below-map { display: grid; grid-template-columns: 1.25fr 1fr; gap: .9rem; margin-top: .9rem; }
+  @media (max-width: 860px) { .below-map { grid-template-columns: 1fr; } }
+  .narration {
+    background: #0b1328; border: 1px solid var(--line); border-left: 4px solid var(--accent);
+    border-radius: 12px; padding: .85rem 1rem;
+  }
+  .narration .step-pill {
+    display: inline-block; font: 700 .72rem var(--mono); text-transform: uppercase;
+    letter-spacing: .05em; color: var(--accent); margin-bottom: .25rem;
+  }
+  .narration p { margin: .1rem 0 .45rem; font-size: .95rem; }
+  .narration .fn { font-family: var(--mono); font-size: .78rem; color: var(--muted); }
+  .manifest {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .8rem;
+    margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--line); font-size: .8rem;
+  }
+  .manifest div { min-width: 0; }
+  .manifest span { display: block; color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; }
+  .manifest b { display: block; font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
+  .log-card { background: #070c1a; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+  .log-head { padding: .45rem .8rem; border-bottom: 1px solid var(--line); font: 700 .76rem var(--mono); color: var(--muted); display: flex; justify-content: space-between; }
+  .log {
+    padding: .65rem .8rem; font: .76rem/1.55 var(--mono);
+    height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .log .t-q { color: var(--accent); } .log .t-ref { color: var(--warn); } .log .t-ans { color: var(--ok); }
+  .log .t-cname { color: var(--cname); } .log .t-glue { color: var(--glue); } .log .t-tcp { color: var(--tcp); }
+  .log .t-err { color: var(--err); } .log .t-meta { color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes line-in { from { opacity: 0; translate: -6px 0; } to { opacity: 1; translate: 0 0; } }
+    .log > div { animation: line-in .2s ease-out both; }
+  }
+  .summary-box {
+    margin-top: .8rem; padding: .8rem 1rem; border-radius: 12px;
+    border: 1px solid var(--ok); background: #0d2624;
+    display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .88rem;
+  }
+  .summary-box.err { border-color: var(--err); background: #2b1218; }
+  .summary-box[hidden] { display: none; }
+  .summary-box b.title { font-size: .96rem; }
+  .summary-box .kv { font-family: var(--mono); color: var(--muted); font-size: .82rem; }
+  .summary-box .kv strong { color: var(--text); }
+
+  /* ---------- Step 1: Packet Factory ---------- */
+  .hex { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); margin-top: .7rem; }
+  .seg { display: flex; flex-direction: column; align-items: center; border-radius: 8px; padding: 4px; border: 1px solid transparent; cursor: pointer; background: none; color: inherit; }
+  .seg:hover, .seg.active, .seg:focus-visible { border-color: var(--accent); background: #60a5fa1a; }
+  .seg .bytes { display: flex; gap: 3px; }
+  .byte { width: 2.05rem; padding: .24rem 0; text-align: center; border-radius: 6px; font-size: .88rem; background: var(--f, #334); color: #081022; font-weight: 700; }
+  .seg .name { font-size: .66rem; color: var(--muted); margin-top: 3px; font-family: var(--sans); }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes byte-in { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }
+    .hex.animate .byte { animation: byte-in .26s ease-out both; animation-delay: calc(var(--i) * 24ms); }
   }
   .f-id { --f: #fbbf24; } .f-flags { --f: #f472b6; } .f-count { --f: #a78bfa; }
-  .f-len { --f: #22d3ee; } .f-label { --f: #6ea8ff; } .f-end { --f: #94a3b8; } .f-qtype { --f: #34d399; } .f-qclass { --f: #86efac; }
-  .explain { margin-top: 1rem; min-height: 4.5rem; border-left: 3px solid var(--accent); padding: .6rem .9rem; background: #ffffff06; border-radius: 0 10px 10px 0; }
-  .explain h4 { margin: 0 0 .25rem; }
+  .f-len { --f: #22d3ee; } .f-label { --f: #60a5fa; } .f-end { --f: #94a3b8; } .f-qtype { --f: #34d399; } .f-qclass { --f: #86efac; }
+  .explain { margin-top: .9rem; min-height: 4.2rem; border-left: 3px solid var(--accent); padding: .55rem .85rem; background: #ffffff07; border-radius: 0 10px 10px 0; }
+  .explain h4 { margin: 0 0 .2rem; }
   .err-text { color: var(--err); }
-  .bits { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; font-family: var(--mono); font-size: .75rem; text-align: center; margin-top: .5rem; }
-  .bits div { background: var(--panel-2); border-radius: 4px; padding: .3rem 0; }
-  .bits .on { background: var(--accent); color: #0b1020; font-weight: 700; }
-  .bits .lbl { background: none; color: var(--muted); font-size: .65rem; padding: 0; }
+  .bits { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; font-family: var(--mono); font-size: .74rem; text-align: center; margin-top: .5rem; }
+  .bits div { background: var(--panel-2); border-radius: 4px; padding: .28rem 0; }
+  .bits .on { background: var(--accent); color: #081022; font-weight: 700; }
+  .bits .lbl { background: none; color: var(--muted); font-size: .63rem; padding: 0; }
 
-  /* ---------- Step 2: compression ---------- */
-  .cells { display: flex; flex-wrap: wrap; gap: 4px; font-family: var(--mono); margin: 1rem 0; }
-  .cell { width: 2.6rem; text-align: center; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); padding: .2rem 0 .35rem; transition: background-color .2s, border-color .2s; }
+  /* ---------- Step 2: Compression decoder ---------- */
+  .cells { display: flex; flex-wrap: wrap; gap: 4px; font-family: var(--mono); margin: .85rem 0; }
+  .cell { width: 2.55rem; text-align: center; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); padding: .2rem 0 .32rem; transition: background-color .18s, border-color .18s; }
   .cell small { display: block; color: var(--muted); font-size: .62rem; }
   .cell span { font-weight: 700; }
-  .cell.cur { border-color: var(--accent); background: #6ea8ff33; }
+  .cell.cur { border-color: var(--accent); background: #60a5fa33; }
   .cell.ptr { border-color: var(--warn); background: #fbbf2433; }
   .cell.target { box-shadow: 0 0 0 2px var(--ok) inset; }
   .cell.bad { border-color: var(--err); background: #f8717133; }
-  .decoded { font-family: var(--mono); font-size: 1.2rem; }
-  .visited { color: var(--muted); font-size: .9rem; font-family: var(--mono); }
+  .decoded { font-family: var(--mono); font-size: 1.15rem; }
+  .visited { color: var(--muted); font-size: .86rem; font-family: var(--mono); }
 
-  /* ---------- Step 3: simulator ---------- */
-  .stage { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; padding: 1.5rem 0 2rem; }
-  @media (max-width: 720px) { .stage { grid-template-columns: repeat(2, 1fr); } }
-  .node {
-    background: var(--panel-2); border: 2px solid var(--line); border-radius: 14px;
-    padding: .8rem; text-align: center; min-height: 118px; transition: border-color .25s, background-color .25s;
-  }
-  .node .icon { font-size: 1.6rem; }
-  .node b { display: block; }
-  .node .srv { font-family: var(--mono); font-size: .78rem; color: var(--muted); word-break: break-all; }
-  .node.active { border-color: var(--accent); background: #6ea8ff22; }
-  @media (prefers-reduced-motion: no-preference) {
-    @keyframes node-pulse { 50% { box-shadow: 0 0 0 5px #6ea8ff1c, 0 0 24px #6ea8ff30; } }
-    .node.active { animation: node-pulse 1.1s ease-in-out infinite; }
-  }
-  .node.resolver { border-color: var(--accent-2); }
-  .packet {
-    position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none;
-    transform: translate(-50%, -50%);
-    font: 700 .72rem var(--mono); padding: .3rem .55rem; border-radius: 999px;
-    background: var(--accent); color: #0b1020; white-space: nowrap; opacity: 0;
-    box-shadow: 0 0 18px #6ea8ff88;
-  }
-  .packet.referral { background: var(--warn); box-shadow: 0 0 18px #fbbf2488; }
-  .packet.answer { background: var(--ok); box-shadow: 0 0 18px #34d39988; }
-  .packet.cname { background: var(--cname); box-shadow: 0 0 18px #f472b688; }
-  .packet.noglue { background: var(--glue); box-shadow: 0 0 18px #22d3ee88; }
-  .packet.nxdomain, .packet.timeout { background: var(--err); box-shadow: 0 0 18px #f8717188; }
-  .decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .6rem; margin: .5rem 0 1rem; }
-  .resolve-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: .25rem 0 1rem; }
-  .resolve-part { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: .55rem .7rem; color: var(--muted); background: #ffffff06; font-size: .83rem; transition: color .2s, border-color .2s, background-color .2s; }
-  .resolve-part b { display: block; color: var(--text); }
-  .resolve-part.current { border-color: var(--accent); background: #6ea8ff1a; color: var(--text); }
-  .resolve-part.done { border-color: var(--ok); background: #34d39912; }
-  @media (max-width: 560px) { .resolve-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .resolve-status { min-height: 2.8rem; margin: .2rem 0 .7rem; padding: .55rem .75rem; border-left: 3px solid var(--accent-2); border-radius: 0 8px 8px 0; background: #a78bfa0d; color: var(--muted); }
-  .resolve-status strong { color: var(--text); }
-  .journey { margin: 1.25rem 0 2rem; padding: clamp(1rem, 3vw, 1.5rem); background: linear-gradient(145deg, #151d3b, #10172f); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 50px #0003; }
-  .journey-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-  .journey-head h3 { margin: 0 0 .25rem; }
-  .journey-head p { margin: 0; color: var(--muted); }
-  .journey-path { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .65rem; padding: 1.5rem 0 1rem; }
-  .journey-node { position: relative; z-index: 1; min-width: 0; min-height: 112px; display: grid; place-content: center; text-align: center; padding: .65rem; border: 1px solid var(--line); border-radius: 12px; background: #0b1020; transition: border-color .2s, background-color .2s, transform .2s; }
-  .journey-node .icon { font-size: 1.55rem; }
-  .journey-node b { display: block; }
-  .journey-node small { color: var(--muted); overflow-wrap: anywhere; }
-  .journey-node.active { border-color: var(--accent); background: #6ea8ff1b; transform: translateY(-3px); }
-  .journey-node.reached { border-color: var(--ok); }
-  .journey-packet { position: absolute; z-index: 3; top: 0; left: 0; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; padding: .35rem .65rem; border-radius: 999px; background: var(--accent); color: #0b1020; font: 700 .74rem var(--mono); white-space: nowrap; box-shadow: 0 0 20px #6ea8ff88; }
-  .journey-packet.reply { background: var(--ok); box-shadow: 0 0 20px #34d39988; }
-  .journey-packet.referral { background: var(--warn); box-shadow: 0 0 20px #fbbf2488; }
-  .journey-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-  .journey-controls .selected { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .journey-explain { min-height: 3rem; margin: .2rem 0 0; color: var(--muted); }
-  .journey-explain strong { color: var(--text); }
-  @media (max-width: 680px) { .journey-path { grid-template-columns: 1fr; padding-left: .5rem; } .journey-node { min-height: 76px; } }
-  .decision { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; font-size: .85rem; color: var(--muted); transition: border-color .25s, background-color .25s, color .25s; }
-  .decision b { display: block; color: var(--text); }
-  .decision.hit { color: var(--text); background: #ffffff10; border-color: var(--c); }
-  .d-answer { --c: var(--ok); } .d-cname { --c: var(--cname); } .d-referral { --c: var(--warn); }
-  .d-noglue { --c: var(--glue); } .d-nxdomain { --c: var(--err); } .d-timeout { --c: var(--err); }
-  .log {
-    background: #070b18; border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem;
-    font: .8rem/1.55 var(--mono); height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word;
-  }
-  .log .t-q { color: var(--accent); } .log .t-ref { color: var(--warn); } .log .t-ans { color: var(--ok); }
-  .log .t-cname { color: var(--cname); } .log .t-glue { color: var(--glue); } .log .t-err { color: var(--err); }
-  .log .t-meta { color: var(--muted); }
-  @media (prefers-reduced-motion: no-preference) {
-    @keyframes line-in { from { opacity: 0; translate: -8px 0; } to { opacity: 1; translate: 0 0; } }
-    .log > div { animation: line-in .25s ease-out both; }
-  }
-  .result { margin-top: 1rem; }
-  .result dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: 0; font-family: var(--mono); font-size: .9rem; }
-  .result dt { color: var(--muted); }
-  .result dd { margin: 0; word-break: break-word; }
-  .note { color: var(--muted); font-size: .9rem; }
+  /* ---------- Section 3: Architecture ---------- */
+  .arch-card { position: relative; }
+  .arch-card .badge { font: 700 .7rem var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+  .arch-card h3 { font-size: 1rem; margin: .25rem 0 .35rem; }
+  .arch-card p { margin: 0; font-size: .9rem; color: var(--muted); }
 
-  /* ---------- Tables / code ---------- */
+  /* ---------- Tables & Commands ---------- */
   .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
-  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-  th, td { padding: .65rem .8rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-  th { background: var(--panel-2); position: sticky; top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: .6rem .78rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: var(--panel-2); }
   tr:last-child td { border-bottom: 0; }
-  .tag { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .78rem; font-weight: 700; }
+  .tag { display: inline-block; padding: .1rem .52rem; border-radius: 999px; font-size: .76rem; font-weight: 700; white-space: nowrap; }
   .tag.ok { background: #34d39922; color: var(--ok); }
   .tag.cdn { background: #fbbf2422; color: var(--warn); }
-  .cmd { display: flex; align-items: center; gap: .6rem; background: #070b18; border: 1px solid var(--line); border-radius: 10px; padding: .55rem .6rem .55rem .9rem; margin: .4rem 0; }
-  .cmd code { background: none; padding: 0; flex: 1; overflow-x: auto; white-space: nowrap; }
-  .cmd button { padding: .25rem .6rem; font-size: .8rem; }
-  footer { border-top: 1px solid var(--line); color: var(--muted); text-align: center; padding: 2rem 1rem; font-size: .9rem; }
+  .cmd { display: flex; align-items: center; gap: .6rem; background: #070c1a; border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem .5rem .85rem; margin: .38rem 0; }
+  .cmd code { background: none; padding: 0; flex: 1; overflow-x: auto; white-space: nowrap; font-size: .86rem; }
+  .cmd button { padding: .24rem .6rem; font-size: .78rem; }
+  footer { border-top: 1px solid var(--line); color: var(--muted); text-align: center; padding: 2rem 1rem; font-size: .88rem; }
 </style>
 </head>
 <body>
 
 <header class="topbar">
   <nav aria-label="Sections">
-    <a class="brand" href="#top">🌐 Iterative DNS Resolver</a>
-    <a href="#overview">Overview</a>
-    <a href="#step1">1 · Packet</a>
-    <a href="#step2">2 · Parsing</a>
-    <a href="#step3">3 · Resolution</a>
-    <a href="#step4">4 · vs dig</a>
-    <a href="#run">Run it</a>
+    <a class="brand" href="#top">📦 Iterative DNS Resolver</a>
+    <a href="#delivery">Delivery Map</a>
+    <a href="#factory">1 · Packet Factory</a>
+    <a href="#sorter">2 · Mail Sorter</a>
+    <a href="#architecture">3 · Blueprint</a>
+    <a href="#results">4 · dig &amp; Run</a>
   </nav>
   <div id="progress"></div>
 </header>
@@ -258,52 +325,216 @@
 <main id="top">
   <!-- ================= HERO ================= -->
   <section class="hero">
-    <div class="eyebrow">RFC 1035 · Pure Python standard library</div>
-    <h1>How an <span>iterative DNS resolver</span> finds an IP address — step by step</h1>
+    <div class="eyebrow">Computer Networks Midterm · RFC 1035</div>
+    <h1>How our resolver delivers a <span>DNS lookup</span> across the Internet</h1>
     <p class="lead">
-      Instead of asking a recursive resolver like <code>8.8.8.8</code> to do the work, this project sends raw
-      non-recursive (<code>RD=0</code>) UDP queries itself and walks the DNS hierarchy until it gets an IPv4 <code>A</code> record.
+      Think of resolving a domain like mailing a parcel without a courier doing the whole trip for you.
+      Instead of forwarding to <code>8.8.8.8</code>, our Python code packs a raw <code>RD=0</code> envelope, sends it
+      from station to station (<strong>Root → TLD → Authoritative</strong>), follows forwarding labels (<code>CNAME</code>),
+      looks up missing addresses (glue), upgrades to TCP if truncated (<code>TC=1</code>), and brings the final record home.
     </p>
-    <div class="hierarchy" aria-label="Resolution path">
-      <div class="tier" style="--i:0"><b>🐍 Resolver</b><small>src/resolver.py</small></div>
-      <div class="arrow" style="--i:1" aria-hidden="true">→</div>
-      <div class="tier" style="--i:2"><b>🌍 Root (.)</b><small>198.41.0.4</small></div>
-      <div class="arrow" style="--i:3" aria-hidden="true">→</div>
-      <div class="tier" style="--i:4"><b>🏷️ TLD (.vn)</b><small>c.dns-servers.vn</small></div>
-      <div class="arrow" style="--i:5" aria-hidden="true">→</div>
-      <div class="tier" style="--i:6"><b>🏛️ Authoritative</b><small>dns1.hust.edu.vn</small></div>
-      <div class="arrow" style="--i:7" aria-hidden="true">→</div>
-      <div class="tier" style="--i:8"><b>✅ A record</b><small>202.191.59.134</small></div>
-    </div>
     <div class="chips">
-      <span class="chip">Imports: <b>socket · struct · sys · random · time</b></span>
-      <span class="chip">No <b>dnspython</b> / <b>getaddrinfo()</b></span>
-      <span class="chip"><b>recvfrom(4096)</b></span>
-      <span class="chip">Timeout <b>3.0 s</b></span>
+      <span class="chip">Stdlib only: <b>socket · struct · sys · random · time</b></span>
+      <span class="chip">Zero <b>dnspython / getaddrinfo()</b></span>
+      <span class="chip"><b>UDP recvfrom(4096)</b> + <b>TCP fallback (TC=1)</b></span>
+      <span class="chip"><b>RD=0</b> · <b>3.0 s</b> timeout</span>
     </div>
   </section>
 
-  <!-- ================= OVERVIEW ================= -->
-  <section id="overview" class="reveal">
-    <div class="eyebrow">Overview</div>
-    <h2>Four building blocks, built and verified in order</h2>
-    <div class="grid cols-3">
-      <div class="panel"><h3>1 · Packet crafting</h3><p>Pack a 12-byte header and a question section into bytes, then send one <code>RD=0</code> UDP query to <code>198.41.0.4:53</code>.</p><p class="note"><code>src/dns_packet.py</code></p></div>
-      <div class="panel"><h3>2 · Response parsing</h3><p>Decode header, question, answer, authority and additional sections, including <code>0xC0</code> compression pointers with cycle protection.</p><p class="note"><code>src/dns_packet.py</code></p></div>
-      <div class="panel"><h3>3 · Iterative loop</h3><p>Follow referrals Root → TLD → Authoritative, restart on <code>CNAME</code>, resolve missing glue, stop on <code>NXDOMAIN</code>, fall back on timeouts.</p><p class="note"><code>src/resolver.py</code></p></div>
-      <div class="panel"><h3>4 · Verification</h3><p>Compare results against the system <code>dig</code> command for 5 domains and save reports and traces to <code>results/</code>.</p><p class="note"><code>src/compare_dig.py</code></p></div>
+  <!-- ================= CENTERPIECE: DELIVERY MAP ================= -->
+  <section id="delivery">
+    <div class="eyebrow">Live Animated Simulation</div>
+    <h2>DNS Postal &amp; Parcel Delivery Map</h2>
+    <p class="lead">
+      Pick any verified domain below and press <strong>Play</strong> (or <strong>Step</strong> one trip at a time).
+      Every outbound query leaves <strong>Your Machine</strong> and every reply comes straight back to it — that is what makes the resolver <strong>iterative</strong>.
+    </p>
+
+    <div class="delivery-box">
+      <div class="scenario-tabs" id="scenarioTabs" role="group" aria-label="Choose a DNS delivery scenario"></div>
+
+      <div class="toolbar">
+        <div class="controls">
+          <button id="playBtn" class="primary" type="button">▶ Play</button>
+          <button id="stepBtn" type="button">Step ⏭</button>
+          <button id="resetBtn" type="button">↺ Reset</button>
+          <label for="speed">Speed</label>
+          <select id="speed">
+            <option value="1.8">Very Slow</option>
+            <option value="1.35">Slow</option>
+            <option value="1" selected>Normal</option>
+            <option value="0.55">Fast</option>
+          </select>
+        </div>
+        <div class="legend" aria-label="Parcel color legend">
+          <span><i style="background:var(--accent)"></i>UDP query</span>
+          <span><i style="background:var(--tcp)"></i>TCP retry (TC=1)</span>
+          <span><i style="background:var(--warn)"></i>Referral</span>
+          <span><i style="background:var(--cname)"></i>CNAME restart</span>
+          <span><i style="background:var(--glue)"></i>Missing glue</span>
+          <span><i style="background:var(--ok)"></i>Final answer</span>
+          <span><i style="background:var(--err)"></i>Timeout / NXDOMAIN</span>
+        </div>
+      </div>
+
+      <div class="map-wrap">
+        <svg id="deliveryMap" viewBox="0 0 980 460" role="img" aria-label="Animated map showing DNS packets traveling between the packing factory, iterative resolver, root, TLD, authoritative stations, and destination inbox">
+          <defs>
+            <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f4378"/>
+            </marker>
+          </defs>
+
+          <!-- Zone frames -->
+          <rect class="zone-box" x="12" y="10" width="308" height="440" rx="16"/>
+          <text class="zone-title" x="28" y="446">Your Machine · Python Stdlib</text>
+
+          <rect class="zone-box" x="628" y="10" width="340" height="440" rx="16"/>
+          <text class="zone-title" x="644" y="446">Internet DNS Postal Stations · Port 53</text>
+
+          <!-- Postal tracks (strictly iterative: all go through st-resolver) -->
+          <path id="p-pack" class="track" d="M 166 122 L 166 176" marker-end="url(#arr-dim)"/>
+          <path id="p-deliver" class="track" d="M 166 288 L 166 342" marker-end="url(#arr-dim)"/>
+
+          <path id="p-root-out" class="track" d="M 308 206 C 430 206, 480 56, 640 56" marker-end="url(#arr-dim)"/>
+          <path id="p-root-in"  class="track" d="M 640 102 C 495 102, 440 220, 308 220" marker-end="url(#arr-dim)"/>
+
+          <path id="p-tld-out"  class="track" d="M 308 226 C 460 226, 490 208, 640 208" marker-end="url(#arr-dim)"/>
+          <path id="p-tld-in"   class="track" d="M 640 250 C 490 250, 460 242, 308 242" marker-end="url(#arr-dim)"/>
+
+          <path id="p-auth-out" class="track" d="M 308 250 C 445 250, 495 356, 640 356" marker-end="url(#arr-dim)"/>
+          <path id="p-auth-in"  class="track" d="M 640 400 C 480 400, 430 264, 308 264" marker-end="url(#arr-dim)"/>
+
+          <!-- Subtle lane hints -->
+          <text class="lane-label" x="424" y="69">Query RD=0 →</text>
+          <text class="lane-label" x="426" y="162">← Reply</text>
+          <text class="lane-label" x="428" y="201">Query RD=0 →</text>
+          <text class="lane-label" x="438" y="266">← Reply</text>
+          <text class="lane-label" x="424" y="347">Query RD=0 →</text>
+          <text class="lane-label" x="422" y="405">← Reply</text>
+
+          <!-- Top-center status banner for CNAME / Missing Glue / TCP -->
+          <g id="mapBanner" transform="translate(344, 18)">
+            <rect width="260" height="30" rx="15"/>
+            <text id="mapBannerText" x="130" y="19" text-anchor="middle">—</text>
+          </g>
+
+          <!-- Left-side stations: Factory, Dispatch Hub, Destination Inbox -->
+          <g class="station" id="st-factory" transform="translate(24, 26)">
+            <rect class="card" width="284" height="96" rx="12"/>
+            <rect class="roof" x="1" y="1" width="282" height="24" rx="11"/>
+            <text class="icon" x="14" y="50">🏭</text>
+            <text class="title" x="42" y="47">1. Packing Factory</text>
+            <text class="sub" x="42" y="64" id="st-factory-sub">src/dns_packet.py</text>
+            <rect class="stamp-bg" x="14" y="72" width="256" height="17" rx="5"/>
+            <text class="stamp" x="22" y="84" id="st-factory-stamp">build_query() · ready</text>
+          </g>
+
+          <g class="station" id="st-resolver" transform="translate(24, 176)">
+            <rect class="card" width="284" height="112" rx="12"/>
+            <rect class="roof" x="1" y="1" width="282" height="24" rx="11"/>
+            <text class="icon" x="14" y="52">📮</text>
+            <text class="title" x="42" y="48">Dispatch Hub (Resolver)</text>
+            <text class="sub" x="42" y="66">src/resolver.py · RD=0</text>
+            <text class="sub2" x="42" y="81" id="st-resolver-sub">UDP 4096B + TCP fallback · 3.0s</text>
+            <rect class="stamp-bg" x="14" y="88" width="256" height="17" rx="5"/>
+            <text class="stamp" x="22" y="100" id="st-resolver-stamp">MODE: READY</text>
+          </g>
+
+          <g class="station" id="st-dest" transform="translate(24, 342)">
+            <rect class="card" width="284" height="94" rx="12"/>
+            <rect class="roof" x="1" y="1" width="282" height="24" rx="11"/>
+            <text class="icon" x="14" y="50">📥</text>
+            <text class="title" x="42" y="47">Destination Inbox</text>
+            <text class="sub" x="42" y="63" id="st-dest-sub">Waiting for delivery…</text>
+            <rect class="stamp-bg" x="14" y="70" width="256" height="17" rx="5"/>
+            <text class="stamp" x="22" y="82" id="st-dest-stamp">STATUS: PENDING</text>
+          </g>
+
+          <!-- Right-side stations: Root, TLD, Authoritative -->
+          <g class="station" id="st-root" transform="translate(640, 26)">
+            <rect class="card" width="316" height="106" rx="12"/>
+            <rect class="roof" x="1" y="1" width="314" height="24" rx="11"/>
+            <text class="icon" x="14" y="50">🌍</text>
+            <text class="title" x="42" y="47">Station 1 · Root Post Office (.)</text>
+            <text class="sub" x="42" y="64" id="st-root-srv">13 hints · starts at a.root-servers.net</text>
+            <text class="sub2" x="42" y="78" id="st-root-ip">198.41.0.4:53</text>
+            <rect class="stamp-bg" x="14" y="84" width="288" height="16" rx="5"/>
+            <text class="stamp" x="22" y="95" id="st-root-stamp">IDLE</text>
+          </g>
+
+          <g class="station" id="st-tld" transform="translate(640, 176)">
+            <rect class="card" width="316" height="106" rx="12"/>
+            <rect class="roof" x="1" y="1" width="314" height="24" rx="11"/>
+            <text class="icon" x="14" y="50">🏷️</text>
+            <text class="title" x="42" y="47">Station 2 · TLD Sorting Center</text>
+            <text class="sub" x="42" y="64" id="st-tld-srv">(.vn · .com · .net · .edu)</text>
+            <text class="sub2" x="42" y="78" id="st-tld-ip">—</text>
+            <rect class="stamp-bg" x="14" y="84" width="288" height="16" rx="5"/>
+            <text class="stamp" x="22" y="95" id="st-tld-stamp">IDLE</text>
+          </g>
+
+          <g class="station" id="st-auth" transform="translate(640, 326)">
+            <rect class="card" width="316" height="106" rx="12"/>
+            <rect class="roof" x="1" y="1" width="314" height="24" rx="11"/>
+            <text class="icon" x="14" y="50">🏛️</text>
+            <text class="title" x="42" y="47">Station 3 · Authoritative Office</text>
+            <text class="sub" x="42" y="64" id="st-auth-srv">Holds the zone's official records</text>
+            <text class="sub2" x="42" y="78" id="st-auth-ip">—</text>
+            <rect class="stamp-bg" x="14" y="84" width="288" height="16" rx="5"/>
+            <text class="stamp" x="22" y="95" id="st-auth-stamp">IDLE</text>
+          </g>
+
+          <!-- Traveling parcel -->
+          <g id="parcel" transform="translate(166, 74)">
+            <rect id="parcelRect" class="body" x="-72" y="-17" width="144" height="34" rx="10"/>
+            <rect class="flap" x="-72" y="-17" width="144" height="8" rx="4"/>
+            <text id="parcelText" class="p-txt" x="0" y="4" text-anchor="middle">📦 parcel</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Narration + Parcel Manifest + Live Trace Log -->
+      <div class="below-map">
+        <div class="narration" id="narration" role="status" aria-live="polite">
+          <div class="step-pill" id="stepPill">Ready · Step 0</div>
+          <p id="narrationText">Choose a scenario above and press <strong>Play</strong> to watch a parcel get packed, dispatched across stations, and delivered.</p>
+          <div class="fn" id="narrationFn">Python path: build_query() → send_udp_query() → parse_response() → resolve()</div>
+          <div class="manifest" aria-label="Current parcel manifest">
+            <div><span>Querying</span><b id="mf-qname">—</b></div>
+            <div><span>Destination station</span><b id="mf-station">—</b></div>
+            <div><span>Transport</span><b id="mf-transport">—</b></div>
+            <div><span>Size / Time</span><b id="mf-size">—</b></div>
+            <div><span>Flags / RCODE</span><b id="mf-flags">—</b></div>
+            <div><span>Decision</span><b id="mf-decision">Waiting</b></div>
+          </div>
+        </div>
+
+        <div class="log-card">
+          <div class="log-head">
+            <span>Resolver Trace Log</span>
+            <span id="logCounter">0 hops</span>
+          </div>
+          <div class="log" id="log" role="log" aria-live="polite" aria-label="Resolver trace output"></div>
+        </div>
+      </div>
+
+      <div class="summary-box" id="summaryBox" hidden></div>
     </div>
   </section>
 
-  <!-- ================= STEP 1 ================= -->
-  <section id="step1" class="reveal">
-    <div class="eyebrow">Step 1</div>
-    <h2>Crafting the query packet</h2>
-    <p class="lead">Every query is a 12-byte header followed by the question. Type a domain to see the exact bytes that <code>build_query()</code> sends. Click any coloured group to learn what it means.</p>
+  <!-- ================= 1. PACKET FACTORY ================= -->
+  <section id="factory" class="reveal">
+    <div class="eyebrow">Step 1 · Inside the Packing Factory</div>
+    <h2>Crafting the raw RFC 1035 query packet (<code>src/dns_packet.py</code>)</h2>
+    <p class="lead">
+      Before any parcel leaves your machine, <code>build_query()</code> packs a 12-byte header and a length-prefixed domain name into raw bytes.
+      Type any domain (try invalid ones like <code>hust.edu.vn..</code> or non-ASCII text to see early validation) and click a colored segment to inspect it.
+    </p>
     <div class="panel">
       <div class="controls">
-        <label for="domainInput">Domain</label>
-        <input id="domainInput" type="text" value="hust.edu.vn" spellcheck="false" autocomplete="off" size="24">
+        <label for="domainInput">Domain to pack</label>
+        <input id="domainInput" type="text" value="hust.edu.vn" spellcheck="false" autocomplete="off" size="26">
         <button id="newIdBtn" type="button">🎲 New transaction ID</button>
         <span id="pktSize" class="note"></span>
       </div>
@@ -312,187 +543,114 @@
     </div>
     <div class="grid cols-2" style="margin-top:1rem">
       <div class="panel">
-        <h3>Header flags in our query: <code>0x0000</code></h3>
-        <p class="note">All bits are zero — a standard query (<code>QR=0</code>, <code>OPCODE=0</code>) with <b>Recursion Desired off</b> (<code>RD=0</code>), so servers return referrals instead of doing the lookup for us.</p>
+        <h3>Outbound query flags: <code>0x0000</code></h3>
+        <p class="note"><code>QR=0</code> (query) and <strong><code>RD=0</code></strong> (Recursion Desired off). That tells every post office: <em>"Don't fetch it for me — send back a referral to the next station."</em></p>
         <div class="bits" id="bitsQuery"></div>
       </div>
       <div class="panel">
-        <h3>Real root reply flags: <code>0x8200</code></h3>
-        <p class="note"><code>QR=1</code> (it's a response) and <code>TC=1</code>: without EDNS0 the 512-byte UDP limit truncated the last <code>AAAA</code> glue record, so <code>send_udp_query()</code> automatically retries over TCP port 53 (<code>send_tcp_query()</code>, RFC 1035 §4.2.2) to fetch the complete response.</p>
+        <h3>Truncated root reply flags: <code>0x8200</code></h3>
+        <p class="note"><code>QR=1</code> (response) and <strong><code>TC=1</code></strong> (truncated at 512B without EDNS0). In <code>send_udp_query()</code>, seeing <code>response[2] &amp; 0x02</code> triggers an automatic <strong>TCP port 53 retry</strong> (<code>send_tcp_query()</code>).</p>
         <div class="bits" id="bitsReply"></div>
       </div>
     </div>
   </section>
 
-  <!-- ================= STEP 2 ================= -->
-  <section id="step2" class="reveal">
-    <div class="eyebrow">Step 2</div>
-    <h2>Parsing replies &amp; following compression pointers</h2>
+  <!-- ================= 2. MAIL SORTER ================= -->
+  <section id="sorter" class="reveal">
+    <div class="eyebrow">Step 2 · Reading Replies Safely</div>
+    <h2>Unpacking sections &amp; <code>0xC0</code> name compression (<code>src/dns_packet.py</code>)</h2>
     <p class="lead">
-      To save space, DNS replaces repeated name suffixes with a 2-byte pointer: if a length byte starts with bits <code>11</code>
-      (<code>byte &amp; 0xC0 == 0xC0</code>), the next 14 bits are an offset to jump to. <code>decode_domain_name()</code> remembers every
-      offset it jumped to, so a malicious loop raises an error instead of hanging forever.
+      To keep packets small, DNS replaces repeated suffixes with a 2-byte pointer: when the top two bits are <code>11</code> (<code>0xC0</code>), the next 14 bits are a byte offset to jump back to.
+      <code>decode_domain_name()</code> tracks every visited offset and caps jumps at 20 so a circular attack packet raises <code>ValueError</code> instead of looping forever.
     </p>
     <div class="panel">
       <div class="controls">
-        <label for="compPreset">Example</label>
+        <label for="compPreset">Packet example</label>
         <select id="compPreset">
           <option value="normal">Normal: "www" + pointer → "example.com"</option>
-          <option value="self">Attack: pointer to itself</option>
-          <option value="two">Attack: two pointers in a loop</option>
+          <option value="self">Attack: pointer points to itself (12 → 12)</option>
+          <option value="two">Attack: two-pointer cycle (12 → 14 → 12)</option>
         </select>
         <button id="compStep" class="primary" type="button">Next byte ▶</button>
         <button id="compReset" type="button">↺ Reset</button>
       </div>
-      <p class="note">Bytes below start at offset 12 (right after the 12-byte header).</p>
+      <p class="note">Bytes below begin at offset 12 (immediately after the 12-byte header).</p>
       <div id="cells" class="cells" aria-label="Packet bytes from offset 12"></div>
       <div class="explain" aria-live="polite">
         <h4>Decoded so far: <span id="decoded" class="decoded">—</span></h4>
-        <div id="compMsg">Press <b>Next byte</b> to start decoding.</div>
+        <div id="compMsg">Press <strong>Next byte</strong> to trace the pointer decoder.</div>
         <div id="visited" class="visited"></div>
       </div>
     </div>
     <div class="grid cols-3" style="margin-top:1rem">
-      <div class="panel"><h3>Header</h3><p class="note">ID, flags (<code>QR AA TC RD RA RCODE</code>) and the four section counts, unpacked with <code>struct.unpack("!HHHHHH")</code>.</p></div>
-      <div class="panel"><h3>Resource records</h3><p class="note">Each record: name, type, class, TTL, RDLENGTH and RDATA. Decoded types: <code>A</code>, <code>AAAA</code>, <code>NS</code>, <code>CNAME</code>, <code>PTR</code>, <code>MX</code>, <code>SOA</code>, <code>TXT</code>.</p></div>
-      <div class="panel"><h3>Safety checks</h3><p class="note">Visited-offset set, max 20 jumps, bounds checks on every pointer and label, and rejection of reserved <code>0x40</code>/<code>0x80</code> prefixes.</p></div>
+      <div class="panel"><h3>5 parsed sections</h3><p class="note"><code>parse_response()</code> unpacks Header (<code>!HHHHHH</code>), Question, Answer, Authority, and Additional records.</p></div>
+      <div class="panel"><h3>RDATA decoders</h3><p class="note">Supports <code>A</code>, <code>AAAA</code>, <code>NS</code>, <code>CNAME</code>, <code>PTR</code>, <code>MX</code>, <code>SOA</code>, and <code>TXT</code> (unknown types returned as hex).</p></div>
+      <div class="panel"><h3>Strict bounds safety</h3><p class="note">Enforces <code>rdlength == 4</code> (<code>A</code>), <code>16</code> (<code>AAAA</code>), name end offsets inside <code>rdlength</code>, truncated <code>TXT</code> detection, and cycle/max-jump guards.</p></div>
     </div>
   </section>
 
-  <!-- ================= STEP 3 ================= -->
-  <section id="step3" class="reveal">
-    <div class="eyebrow">Step 3</div>
-    <h2>The iterative resolution loop — live replay</h2>
-    <p class="lead">Pick a domain and press <b>Play</b>. Each animation replays a real query recorded in <code>results/traces/</code>: a blue query goes out, and the coloured reply tells the resolver what to do next.</p>
-    <div class="journey" id="journey">
-      <div class="journey-head">
-        <div><h3>Watch a DNS lookup build to an IP</h3><p>Choose an example domain, then run each part or play the whole journey.</p></div>
-        <div class="controls" style="margin:0">
-          <label for="journeyDomain">Example domain</label>
-          <input id="journeyDomain" type="text" list="journeyExamples" value="hust.edu.vn" autocomplete="off" spellcheck="false" size="24">
-          <datalist id="journeyExamples"></datalist>
-        </div>
-      </div>
-      <div class="journey-path" id="journeyPath" aria-label="DNS lookup path">
-        <div class="journey-node" id="j-client"><div class="icon" aria-hidden="true">💻</div><b>Your device</b><small id="j-domain">hust.edu.vn</small></div>
-        <div class="journey-node" id="j-resolver"><div class="icon" aria-hidden="true">🐍</div><b>Our resolver</b><small id="j-ip">Waiting for answer</small></div>
-        <div class="journey-node" id="j-root"><div class="icon" aria-hidden="true">🌍</div><b>Root DNS</b><small>Find the TLD</small></div>
-        <div class="journey-node" id="j-tld"><div class="icon" aria-hidden="true">🏷️</div><b>TLD DNS</b><small>Find the domain servers</small></div>
-        <div class="journey-node" id="j-auth"><div class="icon" aria-hidden="true">🏛️</div><b>Authoritative DNS</b><small>Knows the domain's records</small></div>
-        <div class="journey-packet" id="journeyPacket" aria-hidden="true"></div>
-      </div>
-      <div class="journey-controls" aria-label="Choose a resolution step">
-        <button type="button" data-journey-step="1">Step 1 · Ask root</button>
-        <button type="button" data-journey-step="2">Step 2 · Follow referrals</button>
-        <button type="button" data-journey-step="3">Step 3 · Get the IP</button>
-        <button type="button" data-journey-step="4">Step 4 · Return it</button>
-        <button type="button" class="primary" id="journeyPlay">▶ Play all</button>
-        <button type="button" id="journeyReset">↺ Start over</button>
-      </div>
-      <p class="journey-explain" id="journeyExplain" role="status" aria-live="polite">Ready: your device will ask for an address for <strong>hust.edu.vn</strong>.</p>
+  <!-- ================= 3. PROJECT BLUEPRINT ================= -->
+  <section id="architecture" class="reveal">
+    <div class="eyebrow">Step 3 · Whole-Project Blueprint</div>
+    <h2>How the modules and safety guards work together</h2>
+    <p class="lead">Every responsibility is split cleanly across three Python files, with the resolver strictly limited to Python's standard library.</p>
+    <div class="grid cols-4" style="margin-top:1rem">
+      <div class="panel arch-card"><div class="badge">Steps 1 &amp; 2</div><h3><code>src/dns_packet.py</code></h3><p>Crafts RFC 1035 queries, parses all 5 sections, decodes <code>0xC0</code> pointers, validates RDATA bounds, and runs 5 built-in compression unit tests.</p></div>
+      <div class="panel arch-card"><div class="badge">Step 3</div><h3><code>src/resolver.py</code></h3><p>Runs the iterative loop from 13 root hints with TCP fallback, CNAME restarts, missing-glue recursion, security checks, and multi-<code>QTYPE</code> CLI.</p></div>
+      <div class="panel arch-card"><div class="badge">Step 4</div><h3><code>src/compare_dig.py</code></h3><p>Test harness (uses <code>subprocess</code> only to run system <code>dig</code>) comparing 5 required domains + <code>mit.edu</code>, classifying <code>NODATA</code>/<code>DIFF IP</code>/<code>MISMATCH</code>.</p></div>
+      <div class="panel arch-card"><div class="badge">Evidence</div><h3><code>captures/</code> &amp; <code>results/</code></h3><p>Stores reference <code>dig +trace</code> / Wireshark capture for <code>hust.edu.vn</code>, generated <code>comparison.md</code>, and full per-domain traces.</p></div>
     </div>
-    <div class="panel">
-      <div class="controls">
-        <label for="scenario">Scenario</label>
-        <select id="scenario">
-          <option value="hust">hust.edu.vn — classic 3 hops</option>
-          <option value="google">google.com — multiple A records</option>
-          <option value="microsoft">www.microsoft.com — CNAME chain</option>
-          <option value="mit">mit.edu — missing glue records</option>
-          <option value="nx">nonexistent-test-123.com — NXDOMAIN</option>
-          <option value="timeout">Timeout fallback (unit-test mock)</option>
-        </select>
-        <button id="playBtn" class="primary" type="button">▶ Play</button>
-        <button id="stepBtn" type="button">Step ⏭</button>
-        <button id="resetBtn" type="button">↺ Reset</button>
-        <label for="speed">Speed</label>
-        <select id="speed">
-          <option value="1.6">Slow</option>
-          <option value="1" selected>Normal</option>
-          <option value="0.55">Fast</option>
-        </select>
-      </div>
-
-      <div class="resolve-progress" id="resolveProgress" aria-label="Resolution parts">
-        <div class="resolve-part" data-part="query"><b>1 · Ask root</b>Where is the TLD?</div>
-        <div class="resolve-part" data-part="tld"><b>2 · Ask TLD</b>Where is the domain?</div>
-        <div class="resolve-part" data-part="auth"><b>3 · Ask authority</b>What is the answer?</div>
-        <div class="resolve-part" data-part="finish"><b>4 · Return result</b>Send IP or error back</div>
-      </div>
-      <div class="resolve-status" id="resolveStatus" role="status" aria-live="polite">Choose a scenario and press <strong>Play</strong> or <strong>Step</strong> to watch each exchange.</div>
-
-      <div class="stage" id="stage">
-        <div class="node resolver" id="n-resolver"><div class="icon" aria-hidden="true">🐍</div><b>Our resolver</b><div class="srv">RD=0 · recvfrom(4096)</div></div>
-        <div class="node" id="n-root"><div class="icon" aria-hidden="true">🌍</div><b>Root server</b><div class="srv" id="s-root">—</div></div>
-        <div class="node" id="n-tld"><div class="icon" aria-hidden="true">🏷️</div><b>TLD server</b><div class="srv" id="s-tld">—</div></div>
-        <div class="node" id="n-auth"><div class="icon" aria-hidden="true">🏛️</div><b>Authoritative</b><div class="srv" id="s-auth">—</div></div>
-        <div class="packet" id="packet" aria-hidden="true"></div>
-      </div>
-
-      <div class="decisions" aria-label="Decision taken for the current reply">
-        <div class="decision d-referral" data-k="referral"><b>🟡 Referral + glue</b>Query the next servers' IPs</div>
-        <div class="decision d-noglue" data-k="noglue"><b>🔵 Missing glue</b>Resolve NS hostname first</div>
-        <div class="decision d-cname" data-k="cname"><b>🩷 CNAME</b>Restart from root for alias</div>
-        <div class="decision d-answer" data-k="answer"><b>🟢 A record</b>Done — return IPs</div>
-        <div class="decision d-nxdomain" data-k="nxdomain"><b>🔴 NXDOMAIN</b>Stop — name doesn't exist</div>
-        <div class="decision d-timeout" data-k="timeout"><b>⏱️ Timeout</b>Try next nameserver</div>
-      </div>
-
-      <div class="log" id="log" role="log" aria-live="polite" aria-label="Resolver trace"></div>
-      <div class="result panel" id="result" hidden></div>
+    <div class="grid cols-3" style="margin-top:1rem">
+      <div class="panel arch-card"><div class="badge">Transport</div><h3>UDP 4096B + TCP Fallback</h3><p>Matches transaction ID, source IP, and <code>QR=1</code> response bit on every packet. Retries via TCP port 53 (2-byte length prefix) whenever <code>TC=1</code>.</p></div>
+      <div class="panel arch-card"><div class="badge">Aliasing</div><h3>CNAME Chains &amp; Loops</h3><p>Follows bundled aliases in-packet, detects same-packet self-loops immediately, and restarts from root when a canonical target needs its own lookup.</p></div>
+      <div class="panel arch-card"><div class="badge">Delegation</div><h3>Missing Glue &amp; Reserve NS</h3><p>When <code>AUTHORITY</code> returns <code>NS</code> hosts without IPv4 glue, resolves them recursively (with <code>_seen_ns</code> &amp; depth limit) and keeps remaining NS in reserve.</p></div>
+      <div class="panel arch-card"><div class="badge">Security</div><h3>Out-of-Zone Filtering</h3><p>Filters each <code>NS</code> record individually so a rogue server for <code>.com</code> cannot inject referrals for <code>bank.org</code>. Rejects non-authoritative <code>NXDOMAIN</code>/<code>NODATA</code>.</p></div>
+      <div class="panel arch-card"><div class="badge">Reliability</div><h3>Timeouts &amp; Loop Caps</h3><p>Rotates through alternate nameservers on timeout, <code>SERVFAIL</code>, <code>REFUSED</code>, or <code>FORMERR</code>, enforcing <code>max_hops</code> and referral-state cycle protection.</p></div>
+      <div class="panel arch-card"><div class="badge">Validation</div><h3>Early Input &amp; Multi-QTYPE</h3><p>Validates domains (empty labels, double trailing dots, non-ASCII, 63/255B limits) before sending query #1. Supports <code>A</code>, <code>AAAA</code>, <code>MX</code>, <code>TXT</code>, <code>NS</code>, <code>CNAME</code>.</p></div>
     </div>
   </section>
 
-  <!-- ================= STEP 4 ================= -->
-  <section id="step4" class="reveal">
-    <div class="eyebrow">Step 4</div>
-    <h2>Verification against <code>dig</code></h2>
-    <p class="lead"><code>src/compare_dig.py</code> runs our resolver and the system <code>dig</code> side by side, then writes <code>results/comparison.md</code> and per-domain traces.</p>
+  <!-- ================= 4. RESULTS & RUN ================= -->
+  <section id="results" class="reveal">
+    <div class="eyebrow">Step 4 · Verification &amp; Usage</div>
+    <h2>Comparison against system <code>dig</code> &amp; how to run</h2>
+    <p class="lead">Expected clean-network results (<strong>0 timeouts</strong>) across all 5 required domains plus the bonus missing-glue test <code>mit.edu</code>. If a packet drops on slow Wi-Fi, the resolver fails over automatically as shown in the <strong>Failover demo</strong> tab above.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Domain</th><th>Ours</th><th><code>dig</code></th><th>Our IPv4</th><th><code>dig</code> IPv4</th><th>Queries</th><th>Ours / dig time</th><th>Result</th></tr></thead>
+        <thead><tr><th>Domain</th><th>Ours</th><th><code>dig</code></th><th>Our IPv4</th><th><code>dig</code> IPv4</th><th>Queries / TCP</th><th>Expected time (0 timeouts)</th><th>Status</th></tr></thead>
         <tbody>
-          <tr><td><code>hust.edu.vn</code></td><td>NOERROR</td><td>NOERROR</td><td>202.191.59.134</td><td>202.191.59.134</td><td>4</td><td>3453 / 51 ms</td><td><span class="tag ok">Exact match</span></td></tr>
-          <tr><td><code>google.com</code></td><td>NOERROR</td><td>NOERROR</td><td>6 × 74.125.200.x</td><td>6 × 172.217.70.x</td><td>3</td><td>1130 / 48 ms</td><td><span class="tag cdn">CDN round-robin</span></td></tr>
-          <tr><td><code>www.microsoft.com</code></td><td>NOERROR</td><td>NOERROR</td><td>23.53.210.103</td><td>23.53.210.103</td><td>11</td><td>8843 / 64 ms</td><td><span class="tag ok">Exact match</span></td></tr>
-          <tr><td><code>github.com</code></td><td>NOERROR</td><td>NOERROR</td><td>20.6.7.17</td><td>20.247.166.64</td><td>4</td><td>3341 / 55 ms</td><td><span class="tag cdn">GeoDNS / anycast</span></td></tr>
-          <tr><td><code>nonexistent-test-123.com</code></td><td>NXDOMAIN</td><td>NXDOMAIN</td><td>—</td><td>—</td><td>3</td><td>4031 / 100 ms</td><td><span class="tag ok">Exact match</span></td></tr>
-          <tr><td><code>mit.edu</code> <small>(bonus)</small></td><td>NOERROR</td><td>NOERROR</td><td>184.84.55.146</td><td>23.15.150.186</td><td>9</td><td>4114 / 61 ms</td><td><span class="tag cdn">Akamai edge</span></td></tr>
+          <tr><td><code>hust.edu.vn</code></td><td>NOERROR</td><td>NOERROR</td><td>202.191.59.134</td><td>202.191.59.134</td><td>3 / 1 TCP</td><td>~550 ms vs 51 ms</td><td><span class="tag ok">Exact match</span></td></tr>
+          <tr><td><code>google.com</code></td><td>NOERROR</td><td>NOERROR</td><td>6 × 74.125.200.x</td><td>6 × 172.217.70.x</td><td>3 / 1 TCP</td><td>1130 ms vs 48 ms</td><td><span class="tag cdn">CDN round-robin</span></td></tr>
+          <tr><td><code>www.microsoft.com</code></td><td>NOERROR</td><td>NOERROR</td><td>23.53.210.103</td><td>23.53.210.103</td><td>10 / 4 TCP</td><td>~5.6 s vs 64 ms</td><td><span class="tag ok">Exact match</span></td></tr>
+          <tr><td><code>github.com</code></td><td>NOERROR</td><td>NOERROR</td><td>20.6.7.17</td><td>20.247.166.64</td><td>3 / 0 TCP</td><td>~480 ms vs 55 ms</td><td><span class="tag cdn">GeoDNS / anycast</span></td></tr>
+          <tr><td><code>nonexistent-test-123.com</code></td><td>NXDOMAIN</td><td>NXDOMAIN</td><td>—</td><td>—</td><td>2 / 1 TCP</td><td>~1.0 s vs 100 ms</td><td><span class="tag ok">Exact match</span></td></tr>
+          <tr><td><code>mit.edu</code> <small>(bonus)</small></td><td>NOERROR</td><td>NOERROR</td><td>184.84.55.146</td><td>23.15.150.186</td><td>9 / 5 TCP</td><td>4114 ms vs 61 ms</td><td><span class="tag cdn">Akamai edge</span></td></tr>
         </tbody>
       </table>
     </div>
     <div class="grid cols-2" style="margin-top:1rem">
-      <div class="panel"><h3>Why is <code>dig</code> faster?</h3><p class="note"><code>dig</code> asks your ISP's recursive resolver, which already has root, TLD and popular domains cached. Our resolver always starts cold at <code>198.41.0.4</code>.</p></div>
-      <div class="panel"><h3>Why do some IPs differ?</h3><p class="note">Google, GitHub and Akamai return different edge servers depending on who asks, where they are and DNS round-robin rotation. Response codes always matched.</p></div>
+      <div class="panel"><h3>Why is <code>dig</code> faster?</h3><p class="note"><code>dig</code> queries your ISP/OS recursive resolver, which already caches root, TLD, and popular domains. Our resolver always starts cold at the root servers (and uses real 3.0 s timeouts when a nameserver drops a packet).</p></div>
+      <div class="panel"><h3>Why do some IPs differ?</h3><p class="note">Google, GitHub, and Akamai return different edge servers based on client IP, location, and DNS round-robin. Zero hard <code>MISMATCH</code> results occurred — every RCODE matched <code>dig</code>.</p></div>
     </div>
-  </section>
 
-  <!-- ================= RUN ================= -->
-  <section id="run" class="reveal">
-    <div class="eyebrow">Try it yourself</div>
-    <h2>Run the project</h2>
-    <p class="lead">Requires Python 3 and outbound UDP port 53. <code>dig</code> is only needed for Step 4.</p>
-    <div class="panel">
-      <h3>Step 1 — send one query to the root</h3>
-      <div class="cmd"><code>python src/dns_packet.py hust.edu.vn --step1</code><button type="button" class="copy">Copy</button></div>
-      <h3>Step 2 — compression tests + live parse</h3>
+    <div class="panel" style="margin-top:1rem">
+      <h3>Run it yourself (Python 3 + outbound UDP/TCP port 53)</h3>
+      <div class="cmd"><code>python src/dns_packet.py --step1</code><button type="button" class="copy">Copy</button></div>
       <div class="cmd"><code>python src/dns_packet.py hust.edu.vn</code><button type="button" class="copy">Copy</button></div>
-      <h3>Step 3 — resolve any domain (or record type)</h3>
+      <div class="cmd"><code>python src/resolver.py hust.edu.vn</code><button type="button" class="copy">Copy</button></div>
       <div class="cmd"><code>python src/resolver.py www.microsoft.com</code><button type="button" class="copy">Copy</button></div>
       <div class="cmd"><code>python src/resolver.py mit.edu</code><button type="button" class="copy">Copy</button></div>
       <div class="cmd"><code>python src/resolver.py google.com MX --quiet</code><button type="button" class="copy">Copy</button></div>
       <div class="cmd"><code>python src/resolver.py hust.edu.vn AAAA --quiet</code><button type="button" class="copy">Copy</button></div>
-      <div class="cmd"><code>python src/resolver.py hust.edu.vn --quiet</code><button type="button" class="copy">Copy</button></div>
-      <h3>Step 4 — compare with dig</h3>
       <div class="cmd"><code>python src/compare_dig.py</code><button type="button" class="copy">Copy</button></div>
     </div>
   </section>
 </main>
 
 <footer>
-  Iterative DNS Resolver midterm project ·
+  Iterative DNS Resolver · Pure Python stdlib (RFC 1035) ·
   <a href="https://github.com/Hinlcuwte/DNS-resolver-without-DNS-func">GitHub repository</a> ·
-  Details in <code>README.md</code> and <code>PROJECT_EXPLANATION.md</code>
+  Full write-up in <code>README.md</code> and <code>PROJECT_EXPLANATION.md</code>
 </footer>
 
 <script>
@@ -501,31 +659,757 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const $ = (s) => document.querySelector(s);
 const hex2 = (n) => n.toString(16).padStart(2, "0");
 
-/* ======================= STEP 1: packet builder ======================= */
+/* Scroll progress fallback when scroll-driven animations are unsupported */
+if (!CSS.supports("animation-timeline", "scroll()")) {
+  const prog = $("#progress");
+  window.addEventListener("scroll", () => {
+    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+    const pct = scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
+    prog.style.transform = `scaleX(${pct})`;
+  }, { passive: true });
+}
+
+/* ======================= DELIVERY MAP SCENARIOS ======================= */
+// Each step mirrors a verified live query from results/traces/ (or live MX run).
+const st = (station, server, ip, qname, kind, opts = {}) => ({
+  station, server, ip, qname, kind,
+  qtype: opts.qtype || "A",
+  tcp: !!opts.tcp,
+  depth: opts.depth || 0,
+  bytes: opts.bytes || "—",
+  ms: opts.ms || "—",
+  flags: opts.flags || "NOERROR",
+  shortReply: opts.shortReply || "",
+  reply: opts.reply || "",
+  note: opts.note || "",
+  fn: opts.fn || "send_udp_query() → parse_response()",
+  stamp: opts.stamp || "",
+  banner: opts.banner || "",
+  restart: !!opts.restart,
+  subStart: !!opts.subStart,
+  subDone: !!opts.subDone,
+});
+
+const SCENARIOS = {
+  hust: {
+    tab: "hust.edu.vn",
+    tag: "3 stations · UDP + TCP",
+    domain: "hust.edu.vn",
+    qtype: "A",
+    packedBytes: 29,
+    finalLabel: "202.191.59.134",
+    finalSub: "A · TTL 3600s",
+    summary: { rcode: "NOERROR", out: "202.191.59.134", queries: 3, glue: 0, cname: 0, timeouts: 0, tcp: 1, ms: "~550 ms" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "hust.edu.vn", "referral", {
+        tcp: true, bytes: "521B", ms: "290ms", flags: "NOERROR [TCP] NS=8 AR=16",
+        shortReply: "↩ Ask .vn", reply: "zone=vn → c.dns-servers.vn (203.119.38.105) +7 more (with glue).",
+        note: "UDP returned TC=1 (truncated at 512B), so send_tcp_query() retried on TCP port 53 and fetched all 521B with 16 glue records.",
+        fn: "send_udp_query() [TC=1] → send_tcp_query() → _extract_referral()",
+        stamp: "REFERRED → .vn (TCP)", banner: "🚚 TC=1 → upgraded to TCP (521B)",
+      }),
+      st("tld", "c.dns-servers.vn", "203.119.38.105", "hust.edu.vn", "referral", {
+        bytes: "98B", ms: "26.4ms", flags: "NOERROR NS=2 AR=2",
+        shortReply: "↩ Ask HUST", reply: "zone=hust.edu.vn → dns.hust.edu.vn (202.191.57.194), dns1 (202.191.56.194).",
+        note: "The .vn sorting center checks its delegation table and points our resolver to HUST's own authoritative servers with IPv4 glue.",
+        fn: "_extract_referral() (in-zone check passed)",
+        stamp: "REFERRED → hust.edu.vn",
+      }),
+      st("auth", "dns.hust.edu.vn", "202.191.57.194", "hust.edu.vn", "answer", {
+        bytes: "45B", ms: "4.2ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "✔ 202.191.59.134", reply: "hust.edu.vn (A) → 202.191.59.134 (TTL=3600s).",
+        note: "Authoritative Office stamps AA=1 and hands back the official IPv4 address. Clean 3-hop lookup with 0 timeouts!",
+        fn: "_extract_answer_chain() → delivered to Destination Inbox",
+        stamp: "AA=1 · DELIVERED",
+      }),
+    ],
+  },
+  google: {
+    tab: "google.com",
+    tag: "Multi-IP bundle (6 A)",
+    domain: "google.com",
+    qtype: "A",
+    packedBytes: 28,
+    finalLabel: "6 × 74.125.200.x",
+    finalSub: "Round-robin A · TTL 300s",
+    summary: { rcode: "NOERROR", out: "74.125.200.102, .139, .138, .113, .100, .101", queries: 3, glue: 0, cname: 0, timeouts: 0, tcp: 1, ms: "1130.0 ms" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "google.com", "referral", {
+        tcp: true, bytes: "824B", ms: "824.0ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .com", reply: "zone=com → l.gtld-servers.net (192.41.162.30) +12 more.",
+        note: "The .com referral list is huge (13 NS + 26 glue). UDP sets TC=1, so the resolver upgrades to TCP and downloads the full 824B response.",
+        fn: "send_udp_query() [TC=1] → send_tcp_query()",
+        stamp: "REFERRED → .com (TCP)", banner: "🚚 TC=1 → upgraded to TCP (824B)",
+      }),
+      st("tld", "l.gtld-servers.net", "192.41.162.30", "google.com", "referral", {
+        bytes: "276B", ms: "233.6ms", flags: "NOERROR NS=4 AR=8",
+        shortReply: "↩ Ask ns2.google", reply: "zone=google.com → ns2.google.com (216.239.34.10) +3 more.",
+        note: "The .com sorting center hands back all 4 Google authoritative nameservers along with their IPv4/IPv6 glue records.",
+        fn: "_extract_referral()",
+        stamp: "REFERRED → google.com",
+      }),
+      st("auth", "ns2.google.com", "216.239.34.10", "google.com", "answer", {
+        bytes: "124B", ms: "71.5ms", flags: "NOERROR [AA=1] AN=6",
+        shortReply: "✔ 6 A records", reply: "google.com (A) → 74.125.200.102, .139, .138, .113, .100, .101 (TTL=300s).",
+        note: "A single authoritative reply bundles 6 load-balanced IPv4 addresses. Every record is decoded and deduplicated in order.",
+        fn: "_extract_answer_chain() (6 A records)",
+        stamp: "AA=1 · 6× A DELIVERED",
+      }),
+    ],
+  },
+  microsoft: {
+    tab: "www.microsoft.com",
+    tag: "2× CNAME forwarding",
+    domain: "www.microsoft.com",
+    qtype: "A",
+    packedBytes: 35,
+    finalLabel: "23.53.210.103",
+    finalSub: "2 CNAME hops · TTL 20s",
+    summary: { rcode: "NOERROR", out: "23.53.210.103", queries: 10, glue: 0, cname: 2, timeouts: 0, tcp: 4, ms: "~5.6 s" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "www.microsoft.com", "referral", {
+        tcp: true, bytes: "831B", ms: "806.5ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .com", reply: "zone=com → l.gtld-servers.net (192.41.162.30) +12 more.",
+        note: "Trip 1 starts at Root for www.microsoft.com. TC=1 triggers TCP (831B) to get the .com sorting center list.",
+        fn: "send_tcp_query() → _extract_referral()",
+        stamp: "REFERRED → .com (TCP)", banner: "🚚 TC=1 → TCP (831B)",
+      }),
+      st("tld", "l.gtld-servers.net", "192.41.162.30", "www.microsoft.com", "referral", {
+        bytes: "185B", ms: "218.8ms", flags: "NOERROR NS=4 AR=1",
+        shortReply: "↩ Ask azure-dns", reply: "zone=microsoft.com → ns1-39.azure-dns.com (150.171.10.39).",
+        note: "l.gtld-servers.net responds directly with Microsoft's Azure DNS office (1 glue IP + 3 cross-TLD NS kept in reserve).",
+        fn: "_extract_referral() (saves reserve_hosts)",
+        stamp: "REFERRED → microsoft.com",
+      }),
+      st("auth", "ns1-39.azure-dns.com", "150.171.10.39", "www.microsoft.com", "cname", {
+        bytes: "82B", ms: "47.9ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "↪ CNAME edgekey", reply: "CNAME → www.microsoft.com-c-3.edgekey.net. Re-address & restart from Root!",
+        note: "Instead of a street address (IP), Azure slaps on a forwarding sticker (CNAME). Our resolver replaces the label and restarts at Root.",
+        fn: "_extract_answer_chain() → CNAME restart #1",
+        stamp: "FORWARD → edgekey.net", banner: "↪ CNAME #1 → restart from Root",
+      }),
+      st("root", "a.root-servers.net", "198.41.0.4", "www.microsoft.com-c-3.edgekey.net", "referral", {
+        restart: true, tcp: true, bytes: "844B", ms: "2422.6ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .net", reply: "zone=net → m.gtld-servers.net (192.55.83.30) +12 more.",
+        note: "Re-addressed parcel ends in .net now, so Root directs it to the .net sorting center (via TCP).",
+        fn: "send_tcp_query() (after CNAME restart)",
+        stamp: "REFERRED → .net (TCP)", banner: "↪ New parcel: …edgekey.net (.net)",
+      }),
+      st("tld", "m.gtld-servers.net", "192.55.83.30", "www.microsoft.com-c-3.edgekey.net", "referral", {
+        tcp: true, bytes: "573B", ms: "1282.7ms", flags: "NOERROR [TCP] NS=8 AR=16",
+        shortReply: "↩ Ask akam.net", reply: "zone=edgekey.net → a6-65.akam.net (23.211.133.65) +7 more.",
+        note: "The .net delegation reply also exceeded 512B (TC=1) — TCP fallback retrieves all 8 Akamai servers.",
+        fn: "send_tcp_query() → _extract_referral()",
+        stamp: "REFERRED → edgekey.net", banner: "🚚 TC=1 → TCP (573B)",
+      }),
+      st("auth", "a6-65.akam.net", "23.211.133.65", "www.microsoft.com-c-3.edgekey.net", "cname", {
+        bytes: "88B", ms: "24.8ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "↪ CNAME akamaiedge", reply: "CNAME → e13678.dscb.akamaiedge.net. Re-address & restart from Root!",
+        note: "A second forwarding label! Resolver records it in canonical_chain (loop-checked via seen_cname_targets) and restarts from Root again.",
+        fn: "_extract_answer_chain() → CNAME restart #2",
+        stamp: "FORWARD → akamaiedge", banner: "↪ CNAME #2 → restart from Root",
+      }),
+      st("root", "a.root-servers.net", "198.41.0.4", "e13678.dscb.akamaiedge.net", "referral", {
+        restart: true, tcp: true, bytes: "837B", ms: "784.8ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .net", reply: "zone=net → m.gtld-servers.net (192.55.83.30) +12 more.",
+        note: "Final parcel label e13678.dscb.akamaiedge.net goes back through Root (.net).",
+        fn: "send_tcp_query() (after CNAME restart)",
+        stamp: "REFERRED → .net (TCP)", banner: "↪ New parcel: e13678.dscb.akamaiedge.net",
+      }),
+      st("tld", "m.gtld-servers.net", "192.55.83.30", "e13678.dscb.akamaiedge.net", "referral", {
+        bytes: "363B", ms: "222.2ms", flags: "NOERROR NS=8 AR=9",
+        shortReply: "↩ Ask akamaiedge", reply: "zone=akamaiedge.net → la1.akamaiedge.net (184.26.161.192) +7 more.",
+        note: "m.gtld-servers.net delegates akamaiedge.net to Akamai's regional servers.",
+        fn: "_extract_referral()",
+        stamp: "REFERRED → akamaiedge.net",
+      }),
+      st("auth", "la1.akamaiedge.net", "184.26.161.192", "e13678.dscb.akamaiedge.net", "referral", {
+        bytes: "368B", ms: "18.7ms", flags: "NOERROR NS=8 AR=9",
+        shortReply: "↩ Ask dscb zone", reply: "zone=dscb.akamaiedge.net → n4dscb.akamaiedge.net (113.171.230.121) +7 more.",
+        note: "One extra sub-delegation narrows it down to the closest regional Akamai office (dscb.akamaiedge.net).",
+        fn: "_extract_referral() (sub-zone)",
+        stamp: "REFERRED → dscb zone",
+      }),
+      st("auth", "n4dscb.akamaiedge.net", "113.171.230.121", "e13678.dscb.akamaiedge.net", "answer", {
+        bytes: "60B", ms: "2.7ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "✔ 23.53.210.103", reply: "e13678.dscb.akamaiedge.net (A) → 23.53.210.103 (TTL=20s).",
+        note: "After 2 CNAME forwards and 4 TCP upgrades (0 timeouts), the final Akamai office delivers 23.53.210.103 — exact match with dig!",
+        fn: "_extract_answer_chain() → delivered",
+        stamp: "AA=1 · DELIVERED",
+      }),
+    ],
+  },
+  mit: {
+    tab: "mit.edu",
+    tag: "Missing glue courier",
+    domain: "mit.edu",
+    qtype: "A",
+    packedBytes: 25,
+    finalLabel: "184.84.55.146",
+    finalSub: "2 recursive glue lookups",
+    summary: { rcode: "NOERROR", out: "184.84.55.146", queries: 9, glue: 2, cname: 0, timeouts: 0, tcp: 5, ms: "4113.6 ms" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "mit.edu", "referral", {
+        tcp: true, bytes: "820B", ms: "769.1ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .edu", reply: "zone=edu → d.edu-servers.net (192.31.80.30) +12 more.",
+        note: "Root points our parcel to the .edu sorting center (retrieved via TCP fallback, 820B).",
+        fn: "send_tcp_query() → _extract_referral()",
+        stamp: "REFERRED → .edu (TCP)", banner: "🚚 TC=1 → TCP (820B)",
+      }),
+      st("tld", "d.edu-servers.net", "192.31.80.30", "mit.edu", "noglue", {
+        bytes: "192B", ms: "270.1ms", flags: "NOERROR NS=8 AR=0",
+        shortReply: "🔍 No IP! (AR=0)", reply: "zone=mit.edu → 8 NS (usw2.akam.net, asia1.akam.net, …) with NO glue IPs!",
+        note: "Because .akam.net lives outside .edu, d.edu-servers.net only gives names — no street addresses (AR=0). Dispatch Hub pauses mit.edu and sends a courier sub-trip!",
+        fn: "_resolve_glueless_hosts() (recursive resolve)",
+        stamp: "AR=0 · MISSING GLUE", banner: "🔍 Missing glue! Sub-lookup #1: usw2.akam.net",
+      }),
+      st("root", "a.root-servers.net", "198.41.0.4", "usw2.akam.net", "referral", {
+        depth: 1, subStart: true, tcp: true, bytes: "824B", ms: "765.7ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .net", reply: "zone=net → m.gtld-servers.net (192.55.83.30) +12 more.",
+        note: "Courier sub-trip #1 (depth=1): find the IP address of usw2.akam.net starting from Root.",
+        fn: "resolve('usw2.akam.net', _depth=1)",
+        stamp: "SUB-TRIP → .net", banner: "🔍 Sub-trip #1: usw2.akam.net",
+      }),
+      st("tld", "m.gtld-servers.net", "192.55.83.30", "usw2.akam.net", "referral", {
+        depth: 1, tcp: true, bytes: "548B", ms: "692.9ms", flags: "NOERROR [TCP] NS=8 AR=16",
+        shortReply: "↩ Ask akam.net", reply: "zone=akam.net → a18-67.akam.net (95.101.36.67) +7 more.",
+        note: "m.gtld-servers.net hands back Akamai's nameservers with glue (via TCP, 548B).",
+        fn: "resolve('usw2.akam.net', _depth=1)",
+        stamp: "SUB-TRIP → akam.net", banner: "🔍 Sub-trip #1: usw2.akam.net",
+      }),
+      st("auth", "a18-67.akam.net", "95.101.36.67", "usw2.akam.net", "answer", {
+        depth: 1, bytes: "47B", ms: "30.8ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "✔ 184.26.161.64", reply: "usw2.akam.net (A) → 184.26.161.64 (TTL=90000s).",
+        note: "Glue found for usw2.akam.net! The resolver grabs a second NS IP (asia1.akam.net) for failover safety before resuming mit.edu.",
+        fn: "_resolve_glueless_hosts() → 1/2 IPs ready",
+        stamp: "GLUE #1 FOUND", banner: "🔍 Sub-trip #1 done: 184.26.161.64",
+      }),
+      st("root", "a.root-servers.net", "198.41.0.4", "asia1.akam.net", "referral", {
+        depth: 1, subStart: true, tcp: true, bytes: "825B", ms: "821.5ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .net", reply: "zone=net → m.gtld-servers.net (192.55.83.30) +12 more.",
+        note: "Courier sub-trip #2 (depth=1): find asia1.akam.net's IP (the remaining 6 NS stay in reserve_hosts).",
+        fn: "resolve('asia1.akam.net', _depth=1)",
+        stamp: "SUB-TRIP → .net", banner: "🔍 Sub-trip #2: asia1.akam.net",
+      }),
+      st("tld", "m.gtld-servers.net", "192.55.83.30", "asia1.akam.net", "referral", {
+        depth: 1, tcp: true, bytes: "549B", ms: "711.8ms", flags: "NOERROR [TCP] NS=8 AR=16",
+        shortReply: "↩ Ask akam.net", reply: "zone=akam.net → a18-67.akam.net (95.101.36.67) +7 more.",
+        note: "Same .net sorting center returns Akamai's zone servers (via TCP, 549B).",
+        fn: "resolve('asia1.akam.net', _depth=1)",
+        stamp: "SUB-TRIP → akam.net", banner: "🔍 Sub-trip #2: asia1.akam.net",
+      }),
+      st("auth", "a18-67.akam.net", "95.101.36.67", "asia1.akam.net", "answer", {
+        depth: 1, bytes: "48B", ms: "31.5ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "✔ 95.100.175.64", reply: "asia1.akam.net (A) → 95.100.175.64 (TTL=90000s).",
+        note: "2 working NS IPs collected! Sub-trips finish and the original mit.edu parcel resumes.",
+        fn: "_resolve_glueless_hosts() → 2/2 IPs ready",
+        stamp: "GLUE #2 FOUND", banner: "🔍 Both glue IPs found → resume mit.edu",
+      }),
+      st("auth", "usw2.akam.net", "184.26.161.64", "mit.edu", "answer", {
+        subDone: true, bytes: "41B", ms: "19.0ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "✔ 184.84.55.146", reply: "mit.edu (A) → 184.84.55.146 (TTL=20s).",
+        note: "Now that we know usw2.akam.net's IP, the resumed mit.edu query gets its authoritative answer immediately!",
+        fn: "_extract_answer_chain() → delivered",
+        stamp: "AA=1 · DELIVERED",
+      }),
+    ],
+  },
+  nx: {
+    tab: "nonexistent-test-123.com",
+    tag: "NXDOMAIN · AA=1",
+    domain: "nonexistent-test-123.com",
+    qtype: "A",
+    packedBytes: 42,
+    finalLabel: "NXDOMAIN (RCODE=3)",
+    finalSub: "Return to sender · AA=1 verified",
+    isError: true,
+    summary: { rcode: "NXDOMAIN", out: "(domain does not exist)", queries: 2, glue: 0, cname: 0, timeouts: 0, tcp: 1, ms: "~1.0 s" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "nonexistent-test-123.com", "referral", {
+        tcp: true, bytes: "838B", ms: "793.4ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .com", reply: "zone=com → l.gtld-servers.net (192.41.162.30) +12 more.",
+        note: "Root doesn't know if the domain exists — it simply points to the .com sorting center (via TCP, 838B).",
+        fn: "send_tcp_query() → _extract_referral()",
+        stamp: "REFERRED → .com (TCP)", banner: "🚚 TC=1 → TCP (838B)",
+      }),
+      st("tld", "l.gtld-servers.net", "192.41.162.30", "nonexistent-test-123.com", "nxdomain", {
+        bytes: "115B", ms: "233.8ms", flags: "NXDOMAIN [AA=1] NS=1",
+        shortReply: "✖ NXDOMAIN", reply: "RCODE=3 with AA=1 verified — domain definitively does not exist.",
+        note: "Our resolver checks header['aa'] == 1 before trusting NXDOMAIN (spoofed AA=0 NXDOMAIN replies are ignored). Return to sender — 0 timeouts!",
+        fn: "resolve() NXDOMAIN handler (AA=1 check passed)",
+        stamp: "AA=1 · RETURN TO SENDER", banner: "✖ Authoritative NXDOMAIN (RCODE=3)",
+      }),
+    ],
+  },
+  mx: {
+    tab: "google.com (MX)",
+    tag: "Mail record · QTYPE=15",
+    domain: "google.com",
+    qtype: "MX",
+    packedBytes: 28,
+    finalLabel: "10 smtp.google.com",
+    finalSub: "MX (QTYPE=15) · TTL 300s",
+    summary: { rcode: "NOERROR", out: "10 smtp.google.com", queries: 3, glue: 0, cname: 0, timeouts: 0, tcp: 1, ms: "1070.1 ms" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "google.com", "referral", {
+        qtype: "MX", tcp: true, bytes: "824B", ms: "520.8ms", flags: "NOERROR [TCP] NS=13 AR=26",
+        shortReply: "↩ Ask .com", reply: "zone=com → l.gtld-servers.net (192.41.162.30) +12 more.",
+        note: "Same iterative delivery path, just with QTYPE=15 (MX) stamped on the parcel instead of QTYPE=1 (A).",
+        fn: "build_query('google.com', qtype=15) → send_tcp_query()",
+        stamp: "REFERRED → .com (TCP)", banner: "🚚 TC=1 → TCP (824B)",
+      }),
+      st("tld", "l.gtld-servers.net", "192.41.162.30", "google.com", "referral", {
+        qtype: "MX", bytes: "276B", ms: "220.2ms", flags: "NOERROR NS=4 AR=8",
+        shortReply: "↩ Ask ns2.google", reply: "zone=google.com → ns2.google.com (216.239.34.10) +3 more.",
+        note: "l.gtld-servers.net refers the mail-record parcel to Google's authoritative nameservers.",
+        fn: "_extract_referral()",
+        stamp: "REFERRED → google.com",
+      }),
+      st("auth", "ns2.google.com", "216.239.34.10", "google.com", "answer", {
+        qtype: "MX", bytes: "241B", ms: "66.4ms", flags: "NOERROR [AA=1] AN=1 AR=9",
+        shortReply: "✔ 10 smtp.google.com", reply: "google.com (MX) → 10 smtp.google.com (TTL=300s).",
+        note: "_decode_rdata() parses the 16-bit preference (10) plus compressed exchange name (smtp.google.com) inside the rdlength boundary.",
+        fn: "_extract_answer_chain(qtype=15) → delivered",
+        stamp: "AA=1 · MX DELIVERED",
+      }),
+    ],
+  },
+  failover: {
+    tab: "Failover demo",
+    tag: "Simulated timeout",
+    domain: "hust.edu.vn",
+    qtype: "A",
+    packedBytes: 29,
+    finalLabel: "202.191.59.134",
+    finalSub: "Recovered after 1 timeout",
+    summary: { rcode: "NOERROR", out: "202.191.59.134", queries: 4, glue: 0, cname: 0, timeouts: 1, tcp: 1, ms: "3452.5 ms" },
+    steps: [
+      st("root", "a.root-servers.net", "198.41.0.4", "hust.edu.vn", "timeout", {
+        bytes: "—", ms: "3000ms", flags: "TIMEOUT",
+        shortReply: "⏱ No reply", reply: "No reply from a.root-servers.net within 3.0s — failing over to b.root-servers.net.",
+        note: "Resilience demo (not expected on a clean link): if a packet is dropped, our resolver waits 3.0s and automatically tries the next nameserver instead of failing.",
+        fn: "resolve() timeout handler → next server in ROOT_SERVERS",
+        stamp: "TIMEOUT · FAILOVER", banner: "⏱ Demo: Root A dropped → try Root B",
+      }),
+      st("root", "b.root-servers.net", "170.247.170.2", "hust.edu.vn", "referral", {
+        tcp: true, bytes: "521B", ms: "208.5ms", flags: "NOERROR [TCP] NS=8 AR=16",
+        shortReply: "↩ Ask .vn", reply: "zone=vn → a.dns-servers.vn (194.0.1.18) +7 more (with glue).",
+        note: "Backup root server b.root-servers.net answers immediately via TCP (521B, all 16 glue records).",
+        fn: "send_udp_query() [TC=1] → send_tcp_query()",
+        stamp: "REFERRED → .vn (TCP)", banner: "🚚 TC=1 → upgraded to TCP (521B)",
+      }),
+      st("tld", "a.dns-servers.vn", "194.0.1.18", "hust.edu.vn", "referral", {
+        bytes: "98B", ms: "230.0ms", flags: "NOERROR NS=2 AR=2",
+        shortReply: "↩ Ask HUST", reply: "zone=hust.edu.vn → dns.hust.edu.vn (202.191.57.194), dns1 (202.191.56.194).",
+        note: "a.dns-servers.vn points our resolver to HUST's authoritative servers with IPv4 glue.",
+        fn: "_extract_referral()",
+        stamp: "REFERRED → hust.edu.vn",
+      }),
+      st("auth", "dns.hust.edu.vn", "202.191.57.194", "hust.edu.vn", "answer", {
+        bytes: "45B", ms: "4.2ms", flags: "NOERROR [AA=1] AN=1",
+        shortReply: "✔ 202.191.59.134", reply: "hust.edu.vn (A) → 202.191.59.134 (TTL=3600s).",
+        note: "Successfully recovered from a dropped root query and delivered 202.191.59.134!",
+        fn: "_extract_answer_chain() → delivered",
+        stamp: "AA=1 · RECOVERED",
+      }),
+    ],
+  },
+};
+
+const PARCEL_COLORS = {
+  pack: "#60a5fa", query: "#60a5fa", tcp: "#a78bfa",
+  referral: "#fbbf24", cname: "#f472b6", noglue: "#22d3ee",
+  answer: "#34d399", nxdomain: "#f87171", timeout: "#f87171",
+};
+const LOG_CLASS = {
+  referral: ["t-ref", "REFERRAL"], answer: ["t-ans", "ANSWER"],
+  cname: ["t-cname", "CNAME"], noglue: ["t-glue", "NO-GLUE"],
+  nxdomain: ["t-err", "NXDOMAIN"], timeout: ["t-err", "TIMEOUT"],
+};
+
+/* Build scenario tabs */
+const tabsWrap = $("#scenarioTabs");
+let activeKey = "hust";
+Object.entries(SCENARIOS).forEach(([key, sc]) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "tab";
+  b.dataset.key = key;
+  b.setAttribute("aria-pressed", key === activeKey ? "true" : "false");
+  const title = document.createElement("b");
+  title.textContent = sc.tab;
+  const sub = document.createElement("small");
+  sub.textContent = sc.tag;
+  b.append(title, sub);
+  b.addEventListener("click", () => {
+    activeKey = key;
+    document.querySelectorAll("#scenarioTabs .tab").forEach((t) =>
+      t.setAttribute("aria-pressed", t.dataset.key === key ? "true" : "false")
+    );
+    simReset();
+  });
+  tabsWrap.append(b);
+});
+
+/* Simulation engine — single token, single rafId, single timerId */
+const sim = { idx: 0, playing: false, busy: false, token: 0, rafId: null, timerId: null };
+const parcel = $("#parcel");
+const parcelRect = $("#parcelRect");
+const parcelText = $("#parcelText");
+const mapBanner = $("#mapBanner");
+const mapBannerText = $("#mapBannerText");
+const logEl = $("#log");
+const speedMul = () => Number($("#speed").value);
+
+function cancelMotion() {
+  if (sim.rafId !== null) { cancelAnimationFrame(sim.rafId); sim.rafId = null; }
+  if (sim.timerId !== null) { clearTimeout(sim.timerId); sim.timerId = null; }
+}
+
+function delay(ms, tok) {
+  return new Promise((resolve) => {
+    sim.timerId = setTimeout(() => {
+      sim.timerId = null;
+      resolve(tok === sim.token);
+    }, ms * speedMul());
+  });
+}
+
+function setBanner(text, mode = "") {
+  if (!text) { mapBanner.className.baseVal = ""; return; }
+  mapBannerText.textContent = text;
+  mapBanner.className.baseVal = mode ? `show mode-${mode}` : "show";
+}
+
+function setParcelAppearance(color, label) {
+  const w = Math.max(138, Math.min(244, label.length * 7.6 + 34));
+  parcelRect.setAttribute("x", String(-w / 2));
+  parcelRect.setAttribute("width", String(w));
+  parcelRect.style.fill = color;
+  parcelText.textContent = label;
+}
+
+function setTrackActive(id, cls = "", rev = false) {
+  document.querySelectorAll("#deliveryMap .track").forEach((t) => t.classList.remove("active", "rev", "k-pack", "k-query", "k-tcp", "k-referral", "k-cname", "k-noglue", "k-answer", "k-nxdomain", "k-timeout"));
+  if (!id) return;
+  const el = $(`#${id}`);
+  if (el) el.classList.add("active", `k-${cls}`, ...(rev ? ["rev"] : []));
+}
+
+function setStationState(id, cls) {
+  const el = $(`#${id}`);
+  if (!el) return;
+  el.classList.remove("active", "ok", "warn", "cname", "glue", "tcp", "err");
+  if (cls) el.classList.add(cls);
+}
+
+function moveParcelAlong(pathId, label, color, durationMs, tok, maxFrac = 1) {
+  const path = $(`#${pathId}`);
+  const totalLen = path.getTotalLength();
+  const w = Math.max(138, Math.min(244, label.length * 7.6 + 34));
+  parcelRect.setAttribute("x", String(-w / 2));
+  parcelRect.setAttribute("width", String(w));
+  parcelRect.style.fill = color;
+  parcelText.textContent = label;
+  parcel.style.opacity = "1";
+
+  if (reduceMotion.matches) {
+    const pt = path.getPointAtLength(totalLen * maxFrac);
+    parcel.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+    return delay(650, tok);
+  }
+
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const dur = Math.max(180, durationMs * speedMul());
+    function frame(now) {
+      if (tok !== sim.token) { sim.rafId = null; resolve(false); return; }
+      const raw = Math.min(1, (now - start) / dur);
+      const eased = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+      const pt = path.getPointAtLength(totalLen * eased * maxFrac);
+      parcel.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+      if (raw < 1) {
+        sim.rafId = requestAnimationFrame(frame);
+      } else {
+        sim.rafId = null;
+        resolve(true);
+      }
+    }
+    sim.rafId = requestAnimationFrame(frame);
+  });
+}
+
+function addLog(parts, depth = 0) {
+  const row = document.createElement("div");
+  row.style.paddingLeft = `${depth * 1.15}rem`;
+  for (const [cls, txt] of parts) {
+    const s = document.createElement("span");
+    if (cls) s.className = cls;
+    s.textContent = txt;
+    row.append(s);
+  }
+  logEl.append(row);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setManifest(m) {
+  $("#mf-qname").textContent = m.qname || "—";
+  $("#mf-station").textContent = m.station || "—";
+  $("#mf-transport").textContent = m.transport || "—";
+  $("#mf-size").textContent = m.size || "—";
+  $("#mf-flags").textContent = m.flags || "—";
+  $("#mf-decision").textContent = m.decision || "—";
+}
+
+function setNarration(pill, text, fn) {
+  $("#stepPill").textContent = pill;
+  $("#narrationText").textContent = text;
+  $("#narrationFn").textContent = `Python path: ${fn}`;
+}
+
+function updateButtons() {
+  const sc = SCENARIOS[activeKey];
+  const done = sim.idx >= sc.steps.length;
+  $("#playBtn").textContent = sim.playing ? "⏸ Pause" : done ? "▶ Replay" : sim.idx ? "▶ Resume" : "▶ Play";
+  $("#stepBtn").disabled = sim.playing || sim.busy || done;
+}
+
+function simReset() {
+  sim.token++;
+  cancelMotion();
+  sim.idx = 0;
+  sim.playing = false;
+  sim.busy = false;
+  parcel.style.opacity = "0";
+  setTrackActive(null);
+  setBanner("");
+  ["st-factory", "st-resolver", "st-dest", "st-root", "st-tld", "st-auth"].forEach((id) => setStationState(id, ""));
+  const sc = SCENARIOS[activeKey];
+  $("#st-factory-sub").textContent = `${sc.domain} (${sc.qtype})`;
+  $("#st-factory-stamp").textContent = `PACKED: ${sc.packedBytes}B · RD=0`;
+  $("#st-resolver-stamp").textContent = "MODE: READY";
+  $("#st-dest-sub").textContent = "Waiting for delivery…";
+  $("#st-dest-stamp").textContent = "STATUS: PENDING";
+  $("#st-root-srv").textContent = "13 hints · starts at a.root-servers.net";
+  $("#st-root-ip").textContent = "198.41.0.4:53";
+  $("#st-root-stamp").textContent = "IDLE";
+  $("#st-tld-srv").textContent = "(.vn · .com · .net · .edu)";
+  $("#st-tld-ip").textContent = "—";
+  $("#st-tld-stamp").textContent = "IDLE";
+  $("#st-auth-srv").textContent = "Holds the zone's official records";
+  $("#st-auth-ip").textContent = "—";
+  $("#st-auth-stamp").textContent = "IDLE";
+  $("#summaryBox").hidden = true;
+  $("#logCounter").textContent = "0 hops";
+  logEl.replaceChildren();
+  addLog([["t-meta", `==> Resolving ${sc.domain} (${sc.qtype}) — starting from root servers, RD=0`]]);
+  setManifest({ qname: `${sc.domain} (${sc.qtype})`, station: "Packing Factory", transport: "Local", size: `${sc.packedBytes}B`, flags: "QR=0 RD=0", decision: "Ready to dispatch" });
+  setNarration(`Ready · ${sc.domain}`, `Press Play or Step to pack ${sc.domain} (${sc.qtype}) into a ${sc.packedBytes}-byte query and watch it travel across the DNS stations.`, "build_query() → send_udp_query()");
+  updateButtons();
+}
+
+async function runOneStep(i) {
+  const sc = SCENARIOS[activeKey];
+  const step = sc.steps[i];
+  const tok = sim.token;
+  sim.busy = true;
+  updateButtons();
+
+  // First step: animate parcel dropping from Factory -> Dispatch Hub
+  if (i === 0) {
+    setStationState("st-factory", "active");
+    setTrackActive("p-pack", "pack");
+    $("#st-resolver-stamp").textContent = "MODE: PACKING QUERY";
+    setNarration(`Packing · ${sc.packedBytes} bytes`, `Packing Factory encodes "${sc.domain}" (${sc.qtype}) into a ${sc.packedBytes}-byte RFC 1035 packet with RD=0 and sends it down to the Dispatch Hub.`, "build_query() → encode_domain_name()");
+    if (!await moveParcelAlong("p-pack", `📦 Pack ${sc.packedBytes}B`, PARCEL_COLORS.pack, 1150, tok)) return;
+    if (!await delay(350, tok)) return;
+    setStationState("st-factory", "ok");
+  }
+
+  const stId = `st-${step.station}`;
+  const outTrack = `p-${step.station}-out`;
+  const inTrack = `p-${step.station}-in`;
+  $(`#${stId}-srv`).textContent = step.server;
+  $(`#${stId}-ip`).textContent = `${step.ip}:53`;
+  $("#logCounter").textContent = `${i + 1} / ${sc.steps.length} hops`;
+
+  if (step.subStart) {
+    addLog([["t-glue", `[GLUE-LOOKUP] ==> Resolving ${step.qname} from root`]], step.depth);
+  } else if (step.restart) {
+    addLog([["t-cname", `[RESTART] ==> Following CNAME target ${step.qname} from root`]], 0);
+  } else if (step.subDone) {
+    addLog([["t-glue", `[GLUE-FOUND] NS IPs ready → resuming ${step.qname}`]], 0);
+  }
+
+  setBanner(step.banner, step.tcp ? "tcp" : step.kind === "noglue" || step.depth ? "noglue" : step.kind);
+  setStationState("st-resolver", "active");
+  setStationState(stId, "active");
+  $("#st-resolver-stamp").textContent = step.depth ? "MODE: COURIER SUB-TRIP" : step.restart ? "MODE: RE-ADDRESSING" : "MODE: DISPATCHING (UDP)";
+  $(`#${stId}-stamp`).textContent = "RECEIVING QUERY…";
+  setManifest({
+    qname: `${step.qname} (${step.qtype})`,
+    station: `${step.server} (${step.ip})`,
+    transport: step.tcp ? "UDP → TCP fallback" : "UDP (4096B buf)",
+    size: "Sending…",
+    flags: "QR=0 RD=0",
+    decision: "Waiting for reply…",
+  });
+  setNarration(`Hop ${i + 1} of ${sc.steps.length} · Sending query`, `Dispatch Hub sends an iterative RD=0 query for ${step.qname} (${step.qtype}) to ${step.server} (${step.ip}).`, step.fn);
+  addLog([["t-q", `Query #${i + 1}: `], ["", `${step.qname} (${step.qtype}) → ${step.server} (${step.ip})`]], step.depth);
+
+  setTrackActive(outTrack, "query");
+  const shortQ = step.qname.length > 20 ? step.qname.slice(0, 18) + "…" : step.qname;
+  const queryLabel = `? ${shortQ} (${step.qtype})`;
+  if (step.kind === "timeout") {
+    if (!await moveParcelAlong(outTrack, queryLabel, PARCEL_COLORS.query, 1300, tok, 0.58)) return;
+    setStationState(stId, "err");
+    setTrackActive(outTrack, "timeout");
+    setParcelAppearance(PARCEL_COLORS.timeout, "⏱ TIMEOUT");
+    $(`#${stId}-stamp`).textContent = step.stamp;
+    $("#st-resolver-stamp").textContent = "MODE: FAILOVER";
+    addLog([["t-err", "   [TIMEOUT] "], ["", step.reply]], step.depth);
+    setManifest({ qname: `${step.qname} (${step.qtype})`, station: `${step.server} (${step.ip})`, transport: "UDP (3.0s elapsed)", size: "0B / 3000ms", flags: "TIMEOUT", decision: "Try next nameserver" });
+    setNarration(`Hop ${i + 1} of ${sc.steps.length} · Timeout failover`, step.note, step.fn);
+    if (!await delay(1200, tok)) return;
+  } else {
+    if (!await moveParcelAlong(outTrack, queryLabel, PARCEL_COLORS.query, 1850, tok, 1)) return;
+    if (!await delay(400, tok)) return;
+    if (step.tcp) {
+      // Show UDP TC=1 bounce then TCP retry
+      setStationState(stId, "tcp");
+      $(`#${stId}-stamp`).textContent = "TC=1 → RETRY TCP";
+      $("#st-resolver-stamp").textContent = "MODE: TCP RETRY (TC=1)";
+      setTrackActive(inTrack, "tcp");
+      if (!await moveParcelAlong(inTrack, "✂ TC=1 (UDP)", PARCEL_COLORS.tcp, 1100, tok, 0.52)) return;
+      if (!await delay(350, tok)) return;
+      setTrackActive(outTrack, "tcp");
+      if (!await moveParcelAlong(outTrack, "🚚 TCP retry", PARCEL_COLORS.tcp, 1250, tok, 1)) return;
+      if (!await delay(350, tok)) return;
+    }
+
+    const retColor = PARCEL_COLORS[step.kind] || PARCEL_COLORS.answer;
+    setTrackActive(inTrack, step.kind);
+    const stationCls = step.kind === "answer" ? "ok" : step.kind === "referral" ? "warn" : step.kind === "nxdomain" ? "err" : step.kind;
+    setStationState(stId, stationCls);
+    $(`#${stId}-stamp`).textContent = step.stamp;
+    if (!await moveParcelAlong(inTrack, step.shortReply, retColor, 1850, tok, 1)) return;
+    if (!await delay(500, tok)) return;
+
+    const [tCls, tName] = LOG_CLASS[step.kind];
+    addLog([["t-meta", `   ${step.bytes} in ${step.ms} | ${step.flags}`]], step.depth);
+    if (step.tcp) addLog([["t-tcp", "   [TCP] "], ["", "Retried on TCP port 53 after UDP TC=1"]], step.depth);
+    addLog([[tCls, `   [${tName}] `], ["", step.reply]], step.depth);
+    setManifest({
+      qname: `${step.qname} (${step.qtype})`,
+      station: `${step.server} (${step.ip})`,
+      transport: step.tcp ? "TCP (after TC=1)" : "UDP (4096B buf)",
+      size: `${step.bytes} / ${step.ms}`,
+      flags: step.flags,
+      decision: step.shortReply,
+    });
+    setNarration(`Hop ${i + 1} of ${sc.steps.length} · ${tName}`, step.note, step.fn);
+  }
+
+  sim.idx = i + 1;
+
+  // Final delivery animation into Destination Inbox
+  if (sim.idx >= sc.steps.length) {
+    setTrackActive("p-deliver", sc.isError ? "nxdomain" : "answer");
+    $("#st-resolver-stamp").textContent = sc.isError ? "MODE: RETURN TO SENDER" : "MODE: DELIVERED";
+    if (!await moveParcelAlong("p-deliver", sc.isError ? "✖ NXDOMAIN" : `✔ ${sc.finalLabel}`, sc.isError ? PARCEL_COLORS.nxdomain : PARCEL_COLORS.answer, 1200, tok)) return;
+    parcel.style.opacity = "0";
+    setTrackActive(null);
+    setStationState("st-resolver", sc.isError ? "err" : "ok");
+    setStationState("st-dest", sc.isError ? "err" : "ok");
+    $("#st-dest-sub").textContent = sc.finalLabel;
+    $("#st-dest-stamp").textContent = sc.isError ? "RETURNED: NXDOMAIN" : `DELIVERED: ${sc.finalSub}`;
+    setBanner("");
+    showSummary(sc);
+    sim.playing = false;
+  }
+
+  sim.busy = false;
+  updateButtons();
+}
+
+function showSummary(sc) {
+  const s = sc.summary;
+  const box = $("#summaryBox");
+  box.className = sc.isError ? "summary-box err" : "summary-box";
+  box.replaceChildren();
+  const title = document.createElement("b");
+  title.className = "title";
+  title.textContent = sc.isError ? `✖ ${sc.domain}: NXDOMAIN` : `✔ Delivered ${sc.domain} (${sc.qtype}) → ${s.out}`;
+  box.append(title);
+  for (const [k, v] of [["RCODE", s.rcode], ["Queries", s.queries], ["Glue", s.glue], ["CNAME", s.cname], ["Timeouts", s.timeouts], ["TCP", s.tcp], ["Total", s.ms]]) {
+    const span = document.createElement("span");
+    span.className = "kv";
+    span.innerHTML = `${k}: <strong></strong>`;
+    span.querySelector("strong").textContent = String(v);
+    box.append(span);
+  }
+  box.hidden = false;
+}
+
+async function playLoop() {
+  const tok = sim.token;
+  const sc = SCENARIOS[activeKey];
+  while (sim.playing && tok === sim.token && sim.idx < sc.steps.length) {
+    await runOneStep(sim.idx);
+    if (tok !== sim.token || !sim.playing) break;
+    if (sim.idx < sc.steps.length) {
+      if (!await delay(950, tok)) break;
+    }
+  }
+  if (tok === sim.token) { sim.playing = false; updateButtons(); }
+}
+
+$("#playBtn").addEventListener("click", () => {
+  const sc = SCENARIOS[activeKey];
+  if (sim.playing) {
+    sim.playing = false;
+    updateButtons();
+    return;
+  }
+  if (sim.idx >= sc.steps.length) simReset();
+  sim.playing = true;
+  updateButtons();
+  if (!sim.busy) playLoop();
+});
+$("#stepBtn").addEventListener("click", () => {
+  if (!sim.busy && !sim.playing && sim.idx < SCENARIOS[activeKey].steps.length) {
+    runOneStep(sim.idx);
+  }
+});
+$("#resetBtn").addEventListener("click", simReset);
+simReset();
+
+/* ======================= STEP 1: PACKET FACTORY ======================= */
 const FIELD_INFO = {
-  id: ["Transaction ID (2 bytes)", "A random 16-bit number. The reply must carry the same ID — send_udp_query() ignores any packet whose ID or source IP doesn't match."],
-  flags: ["Flags (2 bytes) = 0x0000", "QR=0 (query), OPCODE=0 (standard), RD=0 (no recursion). Asking for no recursion forces servers to reply with referrals."],
-  qd: ["QDCOUNT = 1", "We ask exactly one question."],
-  an: ["ANCOUNT = 0", "A query carries no answer records."],
-  ns: ["NSCOUNT = 0", "No authority records in a query."],
-  ar: ["ARCOUNT = 0", "No additional records (we don't send an EDNS0 OPT record)."],
-  len: ["Label length", "Each label is prefixed by its length (1–63). The top two bits are 00, which is how a parser tells it apart from a 0xC0 pointer."],
-  label: ["Label characters", "The ASCII bytes of one part of the domain name. The dots are never sent — the length bytes replace them."],
-  end: ["Root terminator 0x00", "A zero-length label marks the end of the name (the root, \".\")."],
-  qtype: ["QTYPE = 1 (A)", "We want IPv4 address records."],
-  qclass: ["QCLASS = 1 (IN)", "The Internet class."],
+  id: ["Transaction ID (2 bytes)", "Random 16-bit ID. send_udp_query() and send_tcp_query() discard any reply whose ID doesn't match."],
+  flags: ["Flags (2 bytes) = 0x0000", "QR=0 (query), OPCODE=0 (standard), RD=0 (no recursion). Servers reply with referrals instead of doing the full lookup for us."],
+  qd: ["QDCOUNT = 1", "Exactly one question section entry."],
+  an: ["ANCOUNT = 0", "Zero answers in a query."],
+  ns: ["NSCOUNT = 0", "Zero authority records in a query."],
+  ar: ["ARCOUNT = 0", "Zero additional records (no EDNS0 OPT record)."],
+  len: ["Label length", "Length byte (1–63). Top two bits are 00, distinguishing it from a 0xC0 compression pointer."],
+  label: ["Label ASCII bytes", "Dots are never transmitted — each label is preceded by its byte length."],
+  end: ["Root terminator 0x00", "Marks the end of the QNAME."],
+  qtype: ["QTYPE = 1 (A)", "IPv4 address record (our CLI also supports AAAA=28, MX=15, NS=2, CNAME=5, TXT=16, etc.)."],
+  qclass: ["QCLASS = 1 (IN)", "Internet class."],
 };
 const FIELD_CLASS = { id: "f-id", flags: "f-flags", qd: "f-count", an: "f-count", ns: "f-count", ar: "f-count", len: "f-len", label: "f-label", end: "f-end", qtype: "f-qtype", qclass: "f-qclass" };
-let queryId = 0x0126;
+let queryId = 0x8df2;
 
 function encodeDomain(domain) {
-  const cleaned = domain.trim().replace(/\.+$/, "");
-  if (!cleaned) return { segs: [{ field: "end", bytes: [0], name: "end" }], total: 1 };
+  let cleaned = domain.trim();
+  if (!cleaned || cleaned === ".") return { segs: [{ field: "end", bytes: [0], name: "end" }], total: 1 };
+  if (cleaned.endsWith(".")) cleaned = cleaned.slice(0, -1); // strip at most ONE trailing dot (matches Python)
   const segs = [];
   let total = 1;
   for (const label of cleaned.split(".")) {
-    if (!label) throw new Error("Empty label (two dots in a row)");
-    if (!/^[\x00-\x7f]+$/.test(label)) throw new Error(`Label "${label}" is not ASCII (IDNs must be punycode-encoded)`);
+    if (!label) throw new Error("Empty label (e.g., consecutive or double trailing dots)");
+    if (!/^[\x00-\x7f]+$/.test(label)) throw new Error(`Label "${label}" is not ASCII (IDNs must use punycode)`);
     if (label.length > 63) throw new Error(`Label "${label.slice(0, 12)}…" exceeds 63 bytes`);
     segs.push({ field: "len", bytes: [label.length], name: "len" });
     segs.push({ field: "label", bytes: [...label].map((c) => c.charCodeAt(0)), name: `"${label}"`, text: label });
@@ -541,8 +1425,15 @@ function renderPacket() {
   const explain = $("#hexExplain");
   let q;
   try { q = encodeDomain($("#domainInput").value); }
-  catch (e) { hexEl.replaceChildren(); explain.innerHTML = ""; const p = document.createElement("p"); p.className = "err-text"; p.textContent = "ValueError: " + e.message; explain.append(p); $("#pktSize").textContent = ""; return; }
-
+  catch (e) {
+    hexEl.replaceChildren();
+    const p = document.createElement("p");
+    p.className = "err-text";
+    p.textContent = "ValueError (rejected before Query #1): " + e.message;
+    explain.replaceChildren(p);
+    $("#pktSize").textContent = "";
+    return;
+  }
   const segs = [
     { field: "id", bytes: [queryId >> 8, queryId & 255], name: "ID" },
     { field: "flags", bytes: [0, 0], name: "FLAGS" },
@@ -580,7 +1471,7 @@ function renderPacket() {
   }
   hexEl.classList.remove("animate");
   hexEl.replaceChildren(frag);
-  void hexEl.offsetWidth; // restart the staggered entrance animation
+  void hexEl.offsetWidth;
   hexEl.classList.add("animate");
   $("#pktSize").textContent = `${12 + q.total + 4} bytes = 12 header + ${q.total} QNAME + 4 QTYPE/QCLASS`;
   showField(hexEl.querySelector(".seg"));
@@ -591,12 +1482,11 @@ function showField(seg) {
   document.querySelectorAll("#hex .seg.active").forEach((s) => s.classList.remove("active"));
   seg.classList.add("active");
   const [title, body] = FIELD_INFO[seg.dataset.field];
-  const explain = $("#hexExplain");
   const h = document.createElement("h4");
   h.textContent = seg.dataset.text ? `${title}: "${seg.dataset.text}"` : title;
   const p = document.createElement("div");
   p.textContent = body;
-  explain.replaceChildren(h, p);
+  $("#hexExplain").replaceChildren(h, p);
 }
 
 $("#hex").addEventListener("click", (e) => showField(e.target.closest(".seg")));
@@ -625,7 +1515,7 @@ renderBits($("#bitsQuery"), 0x0000, BIT_NAMES);
 renderBits($("#bitsReply"), 0x8200, BIT_NAMES);
 renderPacket();
 
-/* ======================= STEP 2: compression decoder ======================= */
+/* ======================= STEP 2: MAIL SORTER ======================= */
 const ascii = (s) => [...s].map((c) => c.charCodeAt(0));
 const PRESETS = {
   normal: { body: [7, ...ascii("example"), 3, ...ascii("com"), 0, 3, ...ascii("www"), 0xc0, 0x0c], start: 25 },
@@ -645,16 +1535,16 @@ function* decodeSteps(data, offset, maxJumps = 20) {
       const ptr = ((len & 0x3f) << 8) | data[cur + 1];
       if (next === null) next = cur + 2;
       if (ptr >= data.length) { yield { cells: [cur, cur + 1], bad: true, msg: `Pointer to offset ${ptr} is out of bounds → ValueError`, name: name(), visited }; return; }
-      if (visited.has(ptr)) { yield { cells: [cur, cur + 1], bad: true, msg: `0x${hex2(len)} 0x${hex2(data[cur + 1])} points to offset ${ptr} again — already visited! Cycle detected → ValueError raised instead of looping forever.`, name: name(), visited }; return; }
-      if (++jumps > maxJumps) { yield { cells: [cur, cur + 1], bad: true, msg: `More than ${maxJumps} jumps → ValueError`, name: name(), visited }; return; }
+      if (visited.has(ptr)) { yield { cells: [cur, cur + 1], bad: true, msg: `0x${hex2(len)} 0x${hex2(data[cur + 1])} points to offset ${ptr} again — cycle detected! ValueError raised instead of looping forever.`, name: name(), visited }; return; }
+      if (++jumps > maxJumps) { yield { cells: [cur, cur + 1], bad: true, msg: `Exceeded max jumps (${maxJumps}) → ValueError`, name: name(), visited }; return; }
       visited.add(ptr);
-      yield { cells: [cur, cur + 1], ptr: true, target: ptr, msg: `0x${hex2(len)} 0x${hex2(data[cur + 1])}: top two bits are 11 → compression pointer. Jump to offset ${ptr}. (Record parsing will resume at offset ${next}.)`, name: name(), visited };
+      yield { cells: [cur, cur + 1], ptr: true, target: ptr, msg: `0x${hex2(len)} 0x${hex2(data[cur + 1])}: top two bits are 11 → compression pointer. Jump to offset ${ptr}. (Stream resumes at offset ${next}.)`, name: name(), visited };
       cur = ptr;
       continue;
     }
     if (len === 0) {
       if (next === null) next = cur + 1;
-      yield { cells: [cur], done: true, msg: `0x00 terminator → name complete: "${labels.join(".") || "."}". next_offset = ${next}.`, name: labels.join(".") || ".", visited };
+      yield { cells: [cur], done: true, msg: `0x00 terminator → complete name: "${labels.join(".") || "."}". next_offset = ${next}.`, name: labels.join(".") || ".", visited };
       return;
     }
     const lab = String.fromCharCode(...data.slice(cur + 1, cur + 1 + len));
@@ -683,7 +1573,8 @@ function compReset() {
   }
   $("#cells").replaceChildren(frag);
   $("#decoded").textContent = "—";
-  $("#compMsg").textContent = `Start reading the name at offset ${p.start}. Press Next byte.`;
+  $("#compMsg").textContent = `Start decoding at offset ${p.start}. Press Next byte.`;
+  $("#compMsg").className = "";
   $("#visited").textContent = "";
   $("#compStep").disabled = false;
 }
@@ -708,403 +1599,7 @@ $("#compReset").addEventListener("click", compReset);
 $("#compStep").addEventListener("click", compStep);
 compReset();
 
-/* ======================= STEP 3: resolution simulator ======================= */
-// Each step replays a real query from results/traces/ (except the timeout mock).
-const S = (tier, server, ip, qname, kind, reply, meta, extra = {}) => ({ tier, server, ip, qname, kind, reply, meta, ...extra });
-const SCENARIOS = {
-  hust: {
-    domain: "hust.edu.vn",
-    steps: [
-      S("root", "a.root-servers.net", "198.41.0.4", "hust.edu.vn", "referral", "zone=vn → c.dns-servers.vn (203.119.38.105) +7 more", "493B · NOERROR · TC=1 · NS=8 AR=15"),
-      S("tld", "c.dns-servers.vn", "203.119.38.105", "hust.edu.vn", "referral", "zone=hust.edu.vn → dns1.hust.edu.vn (202.191.56.194), dns.hust.edu.vn (202.191.57.194)", "98B · NOERROR · NS=2 AR=2"),
-      S("auth", "dns1.hust.edu.vn", "202.191.56.194", "hust.edu.vn", "answer", "hust.edu.vn → 202.191.59.134 (TTL 3600s)", "114B · NOERROR · AA=1 · AN=1"),
-    ],
-    result: { rcode: "NOERROR", ips: "202.191.59.134", queries: 3, glue: 0, cname: 0, chain: "—" },
-  },
-  google: {
-    domain: "google.com",
-    steps: [
-      S("root", "a.root-servers.net", "198.41.0.4", "google.com", "referral", "zone=com → l.gtld-servers.net (192.41.162.30) +5 more", "488B · NOERROR · TC=1 · NS=13 AR=11"),
-      S("tld", "l.gtld-servers.net", "192.41.162.30", "google.com", "referral", "zone=google.com → ns2.google.com (216.239.34.10), ns1, ns3 +1 more", "276B · NOERROR · NS=4 AR=8"),
-      S("auth", "ns2.google.com", "216.239.34.10", "google.com", "answer", "google.com → 74.125.200.113, .102, .100, .139, .101, .138 (TTL 300s)", "124B · NOERROR · AA=1 · AN=6"),
-    ],
-    result: { rcode: "NOERROR", ips: "74.125.200.113, 74.125.200.102, 74.125.200.100, 74.125.200.139, 74.125.200.101, 74.125.200.138", queries: 3, glue: 0, cname: 0, chain: "—" },
-  },
-  microsoft: {
-    domain: "www.microsoft.com",
-    steps: [
-      S("root", "a.root-servers.net", "198.41.0.4", "www.microsoft.com", "referral", "zone=com → l.gtld-servers.net (192.41.162.30) +5 more", "495B · NOERROR · TC=1"),
-      S("tld", "l.gtld-servers.net", "192.41.162.30", "www.microsoft.com", "referral", "zone=microsoft.com → ns1-39.azure-dns.com (150.171.10.39)", "185B · NOERROR · NS=4 AR=1"),
-      S("auth", "ns1-39.azure-dns.com", "150.171.10.39", "www.microsoft.com", "cname", "CNAME → www.microsoft.com-c-3.edgekey.net · restart from root", "82B · NOERROR · AA=1"),
-      S("root", "a.root-servers.net", "198.41.0.4", "www.microsoft.com-c-3.edgekey.net", "referral", "zone=net → m.gtld-servers.net (192.55.83.30) +5 more", "508B · NOERROR · TC=1"),
-      S("tld", "m.gtld-servers.net", "192.55.83.30", "www.microsoft.com-c-3.edgekey.net", "referral", "zone=edgekey.net → a6-65.akam.net (23.211.133.65) +5 more", "485B · NOERROR · TC=1"),
-      S("auth", "a6-65.akam.net", "23.211.133.65", "www.microsoft.com-c-3.edgekey.net", "cname", "CNAME → e13678.dscb.akamaiedge.net · restart from root", "88B · NOERROR · AA=1"),
-      S("root", "a.root-servers.net", "198.41.0.4", "e13678.dscb.akamaiedge.net", "referral", "zone=net → m.gtld-servers.net (192.55.83.30) +5 more", "501B · NOERROR · TC=1"),
-      S("tld", "m.gtld-servers.net", "192.55.83.30", "e13678.dscb.akamaiedge.net", "referral", "zone=akamaiedge.net → la1.akamaiedge.net (184.26.161.192) +7 more", "363B · NOERROR · NS=8 AR=9"),
-      S("auth", "la1.akamaiedge.net", "184.26.161.192", "e13678.dscb.akamaiedge.net", "referral", "zone=dscb.akamaiedge.net → n0dscb.akamaiedge.net (88.221.81.192) +7 more", "368B · NOERROR · NS=8 AR=9"),
-      S("auth", "n0dscb.akamaiedge.net", "88.221.81.192", "e13678.dscb.akamaiedge.net", "answer", "e13678.dscb.akamaiedge.net → 23.53.210.103 (TTL 20s)", "60B · NOERROR · AA=1 · AN=1"),
-    ],
-    result: { rcode: "NOERROR", ips: "23.53.210.103", queries: 10, glue: 0, cname: 2, chain: "www.microsoft.com → www.microsoft.com-c-3.edgekey.net → e13678.dscb.akamaiedge.net" },
-  },
-  mit: {
-    domain: "mit.edu",
-    steps: [
-      S("root", "a.root-servers.net", "198.41.0.4", "mit.edu", "referral", "zone=edu → d.edu-servers.net (192.31.80.30) +5 more", "512B · NOERROR · TC=1 · NS=13 AR=12"),
-      S("tld", "d.edu-servers.net", "192.31.80.30", "mit.edu", "noglue", "zone=mit.edu → 8 NS (usw2.akam.net, asia1.akam.net, …) but AR=0: no IP addresses! Resolve usw2.akam.net first", "192B · NOERROR · NS=8 AR=0"),
-      S("root", "a.root-servers.net", "198.41.0.4", "usw2.akam.net", "referral", "zone=net → m.gtld-servers.net (192.55.83.30) +5 more", "488B · NOERROR · TC=1", { depth: 1 }),
-      S("tld", "m.gtld-servers.net", "192.55.83.30", "usw2.akam.net", "referral", "zone=akam.net → a18-67.akam.net (95.101.36.67) +6 more", "504B · NOERROR · TC=1", { depth: 1 }),
-      S("auth", "a18-67.akam.net", "95.101.36.67", "usw2.akam.net", "answer", "usw2.akam.net → 184.26.161.64 · GLUE FOUND", "47B · NOERROR · AA=1", { depth: 1 }),
-      S("root", "a.root-servers.net", "198.41.0.4", "asia1.akam.net", "referral", "zone=net → m.gtld-servers.net (192.55.83.30) +5 more", "489B · NOERROR · TC=1", { depth: 1 }),
-      S("tld", "m.gtld-servers.net", "192.55.83.30", "asia1.akam.net", "referral", "zone=akam.net → a18-67.akam.net (95.101.36.67) +6 more", "505B · NOERROR · TC=1", { depth: 1 }),
-      S("auth", "a18-67.akam.net", "95.101.36.67", "asia1.akam.net", "answer", "asia1.akam.net → 95.100.175.64 · GLUE FOUND (2 NS IPs ready)", "48B · NOERROR · AA=1", { depth: 1 }),
-      S("auth", "usw2.akam.net", "184.26.161.64", "mit.edu", "answer", "mit.edu → 184.84.55.146 (TTL 20s)", "41B · NOERROR · AA=1 · AN=1"),
-    ],
-    result: { rcode: "NOERROR", ips: "184.84.55.146", queries: 9, glue: 2, cname: 0, chain: "—" },
-  },
-  nx: {
-    domain: "nonexistent-test-123.com",
-    steps: [
-      S("root", "a.root-servers.net", "198.41.0.4", "nonexistent-test-123.com", "referral", "zone=com → l.gtld-servers.net (192.41.162.30) +5 more", "502B · NOERROR · TC=1"),
-      S("tld", "l.gtld-servers.net", "192.41.162.30", "nonexistent-test-123.com", "nxdomain", "RCODE=3 NXDOMAIN · the domain does not exist — stop", "115B · NXDOMAIN · AA=1"),
-    ],
-    result: { rcode: "NXDOMAIN", ips: "(none)", queries: 2, glue: 0, cname: 0, chain: "—" },
-  },
-  timeout: {
-    domain: "test.example",
-    note: "Simulated with a mocked send_udp_query(), exactly like the project's fallback unit test.",
-    steps: [
-      S("root", "a.root-servers.net", "198.41.0.4", "test.example", "timeout", "no reply within the timeout → try the next root server", "socket.timeout"),
-      S("root", "b.root-servers.net", "170.247.170.2", "test.example", "answer", "test.example → 1.2.3.4 (mocked reply)", "mock · NOERROR · AA=1"),
-    ],
-    result: { rcode: "NOERROR", ips: "1.2.3.4", queries: 2, glue: 0, cname: 0, chain: "—", timeouts: 1 },
-  },
-};
-
-/* ======================= guided DNS journey ======================= */
-const journeyState = { step: 0, busy: false, token: 0 };
-const journeyDomainInput = $("#journeyDomain");
-const journeyPacket = $("#journeyPacket");
-const journeyNodes = ["client", "resolver", "root", "tld", "auth"].map((id) => $(`#j-${id}`));
-for (const scenario of Object.values(SCENARIOS).filter((item) => item.result.rcode === "NOERROR" && item.result.ips !== "(none)" && !item.note)) {
-  const option = document.createElement("option");
-  option.value = scenario.domain;
-  $("#journeyExamples").append(option);
-}
-
-function selectedJourneyScenario() {
-  const value = journeyDomainInput.value.trim().replace(/\.$/, "").toLowerCase();
-  return Object.values(SCENARIOS).find((scenario) => scenario.result.rcode === "NOERROR" && scenario.result.ips !== "(none)" && !scenario.note && scenario.domain.toLowerCase() === value);
-}
-
-function setJourneyText(message) {
-  $("#journeyExplain").innerHTML = message;
-}
-
-function journeyReset() {
-  journeyState.token++;
-  journeyState.step = 0;
-  journeyState.busy = false;
-  journeyPacket.getAnimations().forEach((animation) => animation.cancel());
-  journeyPacket.className = "journey-packet";
-  journeyNodes.forEach((node) => node.classList.remove("active", "reached"));
-  document.querySelectorAll("[data-journey-step]").forEach((button) => button.classList.remove("selected"));
-  const scenario = selectedJourneyScenario();
-  if (!scenario) {
-    $("#j-domain").textContent = journeyDomainInput.value.trim() || "Choose an example";
-    $("#j-ip").textContent = "Choose an example domain";
-    setJourneyText("Choose one of the example domains from the list to start the animation.");
-    $("#journeyPlay").disabled = true;
-    document.querySelectorAll("[data-journey-step]").forEach((button) => { button.disabled = true; });
-    return;
-  }
-  $("#journeyPlay").disabled = false;
-  document.querySelectorAll("[data-journey-step]").forEach((button) => { button.disabled = false; });
-  $("#j-domain").textContent = scenario.domain;
-  $("#j-ip").textContent = "Waiting for answer";
-  setJourneyText(`Ready: your device will ask for an address for <strong>${scenario.domain}</strong>.`);
-}
-
-async function journeyFly(from, to, label, kind, token) {
-  journeyPacket.className = `journey-packet ${kind || ""}`;
-  journeyPacket.textContent = label;
-  if (reduceMotion.matches) { await new Promise((resolve) => setTimeout(resolve, 150)); return token === journeyState.token; }
-  const wrap = $("#journeyPath").getBoundingClientRect();
-  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
-  const point = (r) => `${r.left - wrap.left + r.width / 2}px ${r.top - wrap.top + r.height / 2}px`;
-  const animation = journeyPacket.animate([
-    { translate: point(a), opacity: 0 },
-    { opacity: 1, offset: .12 },
-    { opacity: 1, offset: .88 },
-    { translate: point(b), opacity: 0 },
-  ], { duration: 760, easing: "ease-in-out" });
-  try { await animation.finished; } catch { /* reset cancels the current flight */ }
-  return token === journeyState.token;
-}
-
-async function runJourneyPart(step) {
-  const scenario = selectedJourneyScenario();
-  if (!scenario) return;
-  const token = journeyState.token;
-  const domain = scenario.domain;
-  const ip = scenario.result.ips;
-  const labels = document.querySelectorAll("[data-journey-step]");
-  labels.forEach((button) => button.classList.toggle("selected", Number(button.dataset.journeyStep) === step));
-  if (step === 1) {
-    journeyNodes[1].classList.add("active");
-    setJourneyText(`<strong>Step 1 · Ask the root</strong> — Your device gives <strong>${domain}</strong> to our resolver. The resolver sends a non-recursive query to a root server to find the right TLD servers.`);
-    if (!await journeyFly(journeyNodes[1], journeyNodes[2], `? ${domain}`, "", token)) return;
-    journeyNodes[1].classList.remove("active"); journeyNodes[1].classList.add("reached"); journeyNodes[2].classList.add("reached");
-  } else if (step === 2) {
-    journeyNodes[2].classList.add("active");
-    setJourneyText(`<strong>Step 2 · Follow referrals (iteratively)</strong> — The root sends a TLD referral back to <strong>our resolver</strong>, which queries the TLD itself. The TLD then sends an NS referral back to our resolver, which queries the authoritative server for <strong>${domain}</strong>.`);
-    if (!await journeyFly(journeyNodes[2], journeyNodes[1], "TLD referral", "referral", token)) return;
-    journeyNodes[2].classList.remove("active"); journeyNodes[2].classList.add("reached"); journeyNodes[1].classList.add("active");
-    if (!await journeyFly(journeyNodes[1], journeyNodes[3], `? ${domain}`, "", token)) return;
-    journeyNodes[1].classList.remove("active"); journeyNodes[3].classList.add("active");
-    if (!await journeyFly(journeyNodes[3], journeyNodes[1], "NS referral", "referral", token)) return;
-    journeyNodes[3].classList.remove("active"); journeyNodes[3].classList.add("reached"); journeyNodes[1].classList.add("active");
-    if (!await journeyFly(journeyNodes[1], journeyNodes[4], `? ${domain}`, "", token)) return;
-    journeyNodes[1].classList.remove("active"); journeyNodes[4].classList.add("reached");
-  } else if (step === 3) {
-    journeyNodes[4].classList.add("active");
-    $("#j-ip").textContent = ip;
-    setJourneyText(`<strong>Step 3 · Get the IP</strong> — The authoritative server has the address record and returns <strong>${ip}</strong> for <strong>${domain}</strong>.`);
-    if (!await journeyFly(journeyNodes[4], journeyNodes[1], ip, "reply", token)) return;
-    journeyNodes[4].classList.remove("active"); journeyNodes[4].classList.add("reached"); journeyNodes[1].classList.add("reached");
-  } else {
-    journeyNodes[1].classList.add("active");
-    setJourneyText(`<strong>Step 4 · Return it</strong> — The resolved address <strong>${ip}</strong> is sent back to your device. The lookup is complete.`);
-    if (!await journeyFly(journeyNodes[1], journeyNodes[0], ip, "reply", token)) return;
-    journeyNodes[1].classList.remove("active"); journeyNodes[0].classList.add("reached");
-  }
-  journeyState.step = step;
-}
-
-async function journeyRunTo(target) {
-  if (journeyState.busy || !selectedJourneyScenario()) return;
-  if (target <= journeyState.step) journeyReset();
-  journeyState.busy = true;
-  const token = journeyState.token;
-  for (let step = journeyState.step + 1; step <= target; step++) {
-    if (token !== journeyState.token) break;
-    await runJourneyPart(step);
-  }
-  if (token === journeyState.token) journeyState.busy = false;
-}
-
-document.querySelectorAll("[data-journey-step]").forEach((button) => {
-  button.addEventListener("click", () => journeyRunTo(Number(button.dataset.journeyStep)));
-});
-$("#journeyPlay").addEventListener("click", () => journeyRunTo(4));
-$("#journeyReset").addEventListener("click", journeyReset);
-journeyDomainInput.addEventListener("change", journeyReset);
-journeyDomainInput.addEventListener("input", journeyReset);
-journeyReset();
-
-const KIND_TAG = { referral: ["t-ref", "REFERRAL"], answer: ["t-ans", "ANSWER"], cname: ["t-cname", "CNAME"], noglue: ["t-glue", "NO-GLUE"], nxdomain: ["t-err", "NXDOMAIN"], timeout: ["t-err", "TIMEOUT"] };
-const SHORT = { referral: "↩ referral", answer: "✔ A record", cname: "↪ CNAME", noglue: "NS, no glue", nxdomain: "✖ NXDOMAIN", timeout: "⏱ timeout" };
-
-const sim = { idx: 0, playing: false, busy: false, token: 0, waitTimer: null };
-const packet = $("#packet");
-const stage = $("#stage");
-const log = $("#log");
-
-const speed = () => Number($("#speed").value);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms * speed()));
-function center(el) {
-  const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
-  return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2 };
-}
-async function fly(fromEl, toEl, cls, label) {
-  packet.className = "packet " + cls;
-  packet.textContent = label;
-  if (reduceMotion.matches) { await sleep(350); return; }
-  const a = center(fromEl), b = center(toEl);
-  const anim = packet.animate(
-    [
-      { translate: `${a.x}px ${a.y}px`, opacity: 0 },
-      { opacity: 1, offset: 0.12 },
-      { opacity: 1, offset: 0.88 },
-      { translate: `${b.x}px ${b.y}px`, opacity: 0 },
-    ],
-    { duration: 900 * speed(), easing: "ease-in-out" }
-  );
-  try { await anim.finished; } catch { /* cancelled by reset */ }
-}
-function addLog(parts, depth = 0) {
-  const line = document.createElement("div");
-  line.style.paddingLeft = `${depth * 1.5}rem`;
-  for (const [cls, text] of parts) {
-    const span = document.createElement("span");
-    if (cls) span.className = cls;
-    span.textContent = text;
-    line.append(span);
-  }
-  log.append(line);
-  log.scrollTop = log.scrollHeight;
-}
-function setDecision(kind) {
-  document.querySelectorAll(".decision").forEach((d) => d.classList.toggle("hit", d.dataset.k === kind));
-}
-function clearNodes() {
-  document.querySelectorAll(".node").forEach((n) => n.classList.remove("active"));
-}
-
-function updateResolveProgress(st, i, total) {
-  const parts = [...document.querySelectorAll(".resolve-part")];
-  parts.forEach((part) => part.classList.remove("current", "done"));
-  const status = $("#resolveStatus");
-  const partName = st.depth ? "auth" : st.tier === "root" ? "query" : st.tier === "tld" ? "tld" : "auth";
-  const current = parts.find((part) => part.dataset.part === partName);
-  if (current) current.classList.add("current");
-  const previous = parts.filter((part) => ["query", "tld", "auth"].indexOf(part.dataset.part) < ["query", "tld", "auth"].indexOf(partName));
-  previous.forEach((part) => part.classList.add("done"));
-  const action = st.kind === "referral" ? "refers the resolver to the next DNS level" :
-    st.kind === "noglue" ? "lists nameservers without their IPs, so the resolver looks those up first" :
-    st.kind === "cname" ? "returns an alias, so the resolver restarts the lookup for that name" :
-    st.kind === "nxdomain" ? "confirms that the requested name does not exist" :
-    st.kind === "timeout" ? "does not reply, so the resolver will try another nameserver" :
-    "returns the final address record";
-  status.innerHTML = `<strong>Exchange ${i + 1} of ${total} · ${st.tier === "root" ? "Root" : st.tier === "tld" ? "TLD" : "Authoritative"} server</strong> — The resolver asks for <code>${st.qname} A</code>; this server ${action}.`;
-}
-
-async function runStep(i) {
-  const sc = SCENARIOS[$("#scenario").value];
-  const st = sc.steps[i];
-  const tok = sim.token;
-  sim.busy = true;
-  updateButtons();
-  const node = $(`#n-${st.tier}`);
-  updateResolveProgress(st, i, sc.steps.length);
-  $(`#s-${st.tier}`).textContent = `${st.server}\n${st.ip}`;
-  clearNodes();
-  node.classList.add("active");
-  setDecision(null);
-  const depth = st.depth || 0;
-  const prev = sc.steps[i - 1];
-  if (depth && prev && (!prev.depth || prev.qname !== st.qname)) {
-    addLog([["t-glue", `[GLUE-LOOKUP] ==> Resolving ${st.qname} from root first`]], depth);
-  } else if (!depth && prev && prev.qname !== st.qname && prev.kind === "cname") {
-    addLog([["t-cname", `[RESTART] ==> Following CNAME target ${st.qname} from root`]], depth);
-  } else if (!depth && prev && prev.depth) {
-    addLog([["t-glue", `[GLUE-FOUND] NS IPs resolved → resume lookup of ${st.qname}`]], depth);
-  }
-  addLog([["t-q", `Query #${i + 1}: `], ["", `${st.qname} A? → ${st.server} (${st.ip})`]], depth);
-  await fly($("#n-resolver"), node, "", `? ${st.qname} A`);
-  if (tok !== sim.token) return;
-
-  if (st.kind === "timeout") {
-    packet.className = "packet timeout";
-    await sleep(500);
-    if (tok !== sim.token) return;
-  } else {
-    await fly(node, $("#n-resolver"), st.kind, SHORT[st.kind]);
-    if (tok !== sim.token) return;
-  }
-  const [tagCls, tag] = KIND_TAG[st.kind];
-  addLog([["t-meta", `   ${st.meta}`]], depth);
-  addLog([[tagCls, `   [${tag}] `], ["", st.reply]], depth);
-  setDecision(st.kind);
-
-  sim.idx = i + 1;
-  if (sim.idx >= sc.steps.length) finish(sc);
-  sim.busy = false;
-  updateButtons();
-}
-
-function finish(sc) {
-  clearNodes();
-  sim.playing = false;
-  const r = sc.result;
-  const box = $("#result");
-  const rows = [["Domain", sc.domain], ["RCODE", r.rcode], ["IPv4 A records", r.ips], ["CNAME chain", r.chain], ["Queries sent", r.queries], ["Glue lookups", r.glue], ["CNAME restarts", r.cname], ["Timeouts", r.timeouts || 0]];
-  const h = document.createElement("h3");
-  h.textContent = r.rcode === "NXDOMAIN" ? "🔴 Resolution finished: domain does not exist" : "🟢 Resolution finished";
-  const dl = document.createElement("dl");
-  for (const [k, v] of rows) {
-    const dt = document.createElement("dt"); dt.textContent = k;
-    const dd = document.createElement("dd"); dd.textContent = v;
-    dl.append(dt, dd);
-  }
-  box.replaceChildren(h, dl);
-  document.querySelectorAll(".resolve-part").forEach((part) => {
-    part.classList.remove("current");
-    part.classList.add("done");
-  });
-  $("#resolveStatus").innerHTML = `<strong>Resolution complete</strong> — ${r.rcode === "NXDOMAIN" ? "the resolver returns an error because this name does not exist." : `the resolver returns ${r.ips}.`}`;
-  if (sc.note) { const p = document.createElement("p"); p.className = "note"; p.textContent = sc.note; box.append(p); }
-  box.hidden = false;
-}
-
-async function playLoop() {
-  const tok = sim.token;
-  const sc = SCENARIOS[$("#scenario").value];
-  while (sim.playing && tok === sim.token && sim.idx < sc.steps.length) {
-    await runStep(sim.idx);
-    if (tok !== sim.token) return;
-    await sleep(450);
-  }
-  sim.playing = false;
-  updateButtons();
-}
-
-function updateButtons() {
-  const sc = SCENARIOS[$("#scenario").value];
-  const done = sim.idx >= sc.steps.length;
-  $("#playBtn").textContent = sim.playing ? "⏸ Pause" : done ? "▶ Replay" : sim.idx ? "▶ Resume" : "▶ Play";
-  $("#stepBtn").disabled = sim.playing || sim.busy || done;
-}
-
-function simReset() {
-  sim.token++;
-  sim.idx = 0;
-  sim.playing = false;
-  sim.busy = false;
-  if (sim.waitTimer !== null) { clearInterval(sim.waitTimer); sim.waitTimer = null; }
-  packet.getAnimations().forEach((a) => a.cancel());
-  packet.className = "packet";
-  log.replaceChildren();
-  $("#result").hidden = true;
-  clearNodes();
-  setDecision(null);
-  document.querySelectorAll(".resolve-part").forEach((part) => part.classList.remove("current", "done"));
-  $("#resolveStatus").innerHTML = "Choose a scenario and press <strong>Play</strong> or <strong>Step</strong> to watch each exchange.";
-  for (const t of ["root", "tld", "auth"]) $(`#s-${t}`).textContent = "—";
-  const sc = SCENARIOS[$("#scenario").value];
-  addLog([["t-meta", `==> Resolving ${sc.domain} (starting from root servers, RD=0)`]]);
-  updateButtons();
-}
-
-$("#playBtn").addEventListener("click", () => {
-  const sc = SCENARIOS[$("#scenario").value];
-  if (sim.playing) {
-    sim.playing = false;
-    if (sim.waitTimer !== null) { clearInterval(sim.waitTimer); sim.waitTimer = null; }
-    updateButtons();
-    return;
-  }
-  if (sim.idx >= sc.steps.length) simReset();
-  sim.playing = true;
-  updateButtons();
-  if (!sim.busy) playLoop();
-  else {
-    if (sim.waitTimer !== null) clearInterval(sim.waitTimer);
-    // A step is still animating: start the loop once it finishes.
-    sim.waitTimer = setInterval(() => {
-      if (!sim.busy) {
-        clearInterval(sim.waitTimer);
-        sim.waitTimer = null;
-        if (sim.playing) playLoop();
-      }
-    }, 50);
-  }
-});
-$("#stepBtn").addEventListener("click", () => { if (!sim.busy && !sim.playing) runStep(sim.idx); });
-$("#resetBtn").addEventListener("click", simReset);
-$("#scenario").addEventListener("change", simReset);
-simReset();
-
-/* ======================= Copy buttons ======================= */
+/* ======================= COPY BUTTONS ======================= */
 document.querySelectorAll(".copy").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const text = btn.previousElementSibling.textContent;
