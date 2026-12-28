@@ -18,8 +18,9 @@ For a deep-dive explanation of packet wire format, compression pointers, algorit
 - **Full iterative resolution**:
   - Follows multi-hop `CNAME` chains (restarting from root when no `A` record is bundled).
   - Resolves **missing glue records** recursively when an `NS` referral lacks IPv4 `A` glue in the Additional section.
-  - Handles `NXDOMAIN` (`RCODE=3`), `NODATA`/`SOA`, referral/CNAME loop protection, and fallback across alternate nameservers on timeout or `SERVFAIL`/`REFUSED`/`FORMERR`.
-  - Handles `TC=1` (truncated) referrals gracefully when usable glue records are present.
+  - Handles `NXDOMAIN` (`RCODE=3`, requiring `AA=1`), authoritative `NODATA` (with or without `SOA`), out-of-zone referral filtering, referral/CNAME loop protection, early domain validation, and fallback across alternate nameservers on timeout or `SERVFAIL`/`REFUSED`/`FORMERR`.
+  - Falls back to **TCP port 53** (RFC 1035 §4.2.2) whenever a UDP reply sets `TC=1` (truncated).
+  - Supports additional record types beyond `A` (e.g., `AAAA`, `MX`, `TXT`, `NS`, `CNAME`, `SOA`).
 
 ---
 
@@ -45,6 +46,8 @@ For a deep-dive explanation of packet wire format, compression pointers, algorit
 ├── results/
 │   ├── comparison.md      # Generated comparison report vs. `dig`
 │   └── traces/            # Per-domain resolver traces and raw `dig` outputs
+├── docs/
+│   └── index.html         # Single-file animated step-by-step explainer website
 ├── PROJECT_EXPLANATION.md # Detailed technical walkthrough & diagrams
 └── README.md
 ```
@@ -78,6 +81,10 @@ python src/resolver.py nonexistent-test-123.com
 
 # Bonus: cross-TLD delegation without glue records (triggers recursive NS lookup)
 python src/resolver.py mit.edu
+
+# Query other record types (AAAA, MX, TXT, NS, CNAME, ...)
+python src/resolver.py google.com MX --quiet
+python src/resolver.py hust.edu.vn AAAA --quiet
 
 # Show only the final summary without step-by-step trace
 python src/resolver.py hust.edu.vn --quiet
@@ -119,9 +126,9 @@ See [results/comparison.md](results/comparison.md) for the full report and trace
 
 | Domain | Custom RCODE | `dig` RCODE | Queries | Result |
 | :--- | :--- | :--- | :---: | :--- |
-| `hust.edu.vn` | `NOERROR` | `NOERROR` | 3 | EXACT MATCH (`202.191.59.134`) |
-| `google.com` | `NOERROR` | `NOERROR` | 3 | Both `NOERROR` (6 round-robin IPs) |
-| `www.microsoft.com` | `NOERROR` | `NOERROR` | 10 | EXACT MATCH (2-hop `CNAME` chain, `23.53.210.103`) |
-| `github.com` | `NOERROR` | `NOERROR` | 3 | Both `NOERROR` (anycast/GeoDNS IP) |
-| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | 2 | EXACT MATCH (`NXDOMAIN`) |
-| `mit.edu` *(bonus glueless)* | `NOERROR` | `NOERROR` | 9 | Both `NOERROR` (2 recursive glue lookups) |
+| `hust.edu.vn` | `NOERROR` | `NOERROR` | 4 | EXACT MATCH (`202.191.59.134`, 1 timeout failover, 1 TCP fallback) |
+| `google.com` | `NOERROR` | `NOERROR` | 3 | Both `NOERROR` (6 round-robin IPs, 1 TCP fallback) |
+| `www.microsoft.com` | `NOERROR` | `NOERROR` | 11 | EXACT MATCH (2-hop `CNAME` chain, `23.53.210.103`, 4 TCP fallbacks) |
+| `github.com` | `NOERROR` | `NOERROR` | 4 | Both `NOERROR` (anycast/GeoDNS IP, 1 timeout failover) |
+| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | 3 | EXACT MATCH (`NXDOMAIN`, 1 timeout failover, 1 TCP fallback) |
+| `mit.edu` *(bonus glueless)* | `NOERROR` | `NOERROR` | 9 | Both `NOERROR` (2 recursive glue lookups, 5 TCP fallbacks) |

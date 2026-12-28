@@ -41,7 +41,20 @@ def run_dig(domain, extra_args=None):
     """Run system `dig` and return stdout text plus parsed metadata."""
     cmd = ["dig", domain, "A"] + (extra_args or [])
     start = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
+        wall_ms = (time.perf_counter() - start) * 1000.0
+        return {
+            "cmd": " ".join(cmd),
+            "returncode": -1,
+            "rcode_name": "ERROR",
+            "ips": [],
+            "cnames": [],
+            "query_time_ms": wall_ms,
+            "wall_ms": wall_ms,
+            "raw": str(exc),
+        }
     wall_ms = (time.perf_counter() - start) * 1000.0
     output = proc.stdout + (f"\n[stderr]\n{proc.stderr}" if proc.stderr.strip() else "")
 
@@ -102,9 +115,13 @@ def classify_match(res, dig_res):
         return "MISMATCH (RCODE)"
     if res["rcode_name"] == "NXDOMAIN":
         return "EXACT MATCH (NXDOMAIN)"
+    if res["rcode_name"] != "NOERROR":
+        return f"MISMATCH ({res['rcode_name']})"
 
     custom_set = set(res["ips"])
     dig_set = set(dig_res["ips"])
+    if not custom_set and not dig_set:
+        return "EXACT MATCH (NODATA)"
     if not custom_set or not dig_set:
         return "MISMATCH (missing IP)"
     if custom_set == dig_set:
@@ -141,6 +158,7 @@ def save_trace_file(domain, res, dig_res, dig_trace_raw, filename=None):
         f"Glue lookups   : {res['glue_lookups']}",
         f"CNAME restarts : {res['cname_restarts']}",
         f"Timeouts       : {res['timeouts']}",
+        f"TCP fallbacks  : {res.get('tcp_fallbacks', 0)}",
         f"Elapsed time   : {res['elapsed_ms']:.1f} ms",
     ]
     if res["error"]:
@@ -196,14 +214,28 @@ def write_comparison_report(rows, bonus_row):
             f"{row['match']} |"
         )
 
+    primary_glueless = [r["domain"] for r in rows if r["res"]["glue_lookups"] > 0]
+    if primary_glueless:
+        bonus_intro = (
+            f"Primary domains that triggered missing-glue recursion: "
+            f"{', '.join(f'`{d}`' for d in primary_glueless)}. "
+            f"Additionally, `{bonus_row['domain']}` was tested for cross-TLD glueless delegation:"
+        )
+    else:
+        bonus_intro = (
+            f"None of the {len(rows)} primary domains returned a glueless delegation from their TLD servers "
+            f"in this run. To verify recursive missing-glue handling against live DNS infrastructure, we also "
+            f"tested `{bonus_row['domain']}`:"
+        )
+
     lines.extend([
         "",
         "## Bonus Verification: Missing Glue Record Resolution",
         "",
-        f"None of the 5 primary domains returned a glueless delegation from their TLD servers at runtime. To verify recursive missing-glue handling against live DNS infrastructure, we also tested `{bonus_row['domain']}` (cross-TLD delegation `.edu` → `.net` with `AR=0`):",
+        bonus_intro,
         "",
-        "| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 (`A`) | `dig` IPv4 (`A`) | Glue Lookups | Queries | Custom Time (ms) | Status |",
-        "| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |",
+        "| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 (`A`) | `dig` IPv4 (`A`) | Glue Lookups | Queries | TCP Fallbacks | Custom Time (ms) | Status |",
+        "| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
     ])
     br = bonus_row["res"]
     bd = bonus_row["dig"]
@@ -211,16 +243,50 @@ def write_comparison_report(rows, bonus_row):
         f"| `{bonus_row['domain']}` | `{br['rcode_name']}` | `{bd['rcode_name']}` | "
         f"{', '.join(f'`{ip}`' for ip in br['ips']) if br['ips'] else '—'} | "
         f"{', '.join(f'`{ip}`' for ip in bd['ips']) if bd['ips'] else '—'} | "
-        f"{br['glue_lookups']} | {br['hops']} | {br['elapsed_ms']:.1f} | {bonus_row['match']} |"
+        f"{br['glue_lookups']} | {br['hops']} | {br.get('tcp_fallbacks', 0)} | {br['elapsed_ms']:.1f} | {bonus_row['match']} |"
     )
+
+    all_rows = rows + [bonus_row]
+    tcp_rows = [
+        f"`{r['domain']}` ({r['res'].get('tcp_fallbacks', 0)})"
+        for r in all_rows
+        if r["res"].get("tcp_fallbacks", 0) > 0
+    ]
+    diff_rows = [f"`{r['domain']}`" for r in all_rows if r["match"].startswith("DIFF IP")]
+    tc_samples = []
+    for r in all_rows:
+        for line in r["res"]["trace"]:
+            if "[TC=1]" in line:
+                tc_samples.append(f"`{r['domain']}`: `{line.strip()}`")
+                break
+
+    if tcp_rows:
+        tc_note = (
+            f"TCP fallback (`TC=1` -> RFC 1035 §4.2.2 TCP retry) was triggered for: "
+            f"{', '.join(tcp_rows)}."
+        )
+    elif tc_samples:
+        tc_note = (
+            f"Truncated UDP responses (`TC=1`) observed in this run (first example: {tc_samples[0]})."
+        )
+    else:
+        tc_note = "No truncated UDP responses (`TC=1`) or TCP fallbacks occurred in this run."
+
+    if diff_rows:
+        diff_note = (
+            f"Non-identical IPv4 sets were returned for {', '.join(diff_rows)}; "
+            f"check whether those domains use CDN/anycast/round-robin DNS."
+        )
+    else:
+        diff_note = "All resolved IPv4 sets matched `dig` exactly or overlapped."
 
     lines.extend([
         "",
         "## Technical Notes",
         "",
         "- **Why `dig` Query Time is lower**: `dig` uses the OS/ISP recursive resolver (typically cached), whereas our iterative resolver always queries cold starting from `198.41.0.4` (Root → TLD → Authoritative) with `RD=0`.",
-        "- **Root server `TC=1` flag**: Classic DNS queries without EDNS0 occasionally receive `TC=1` (truncated) from `198.41.0.4` when the full additional section exceeds 512 bytes (for example, `hust.edu.vn` returns 493 bytes with 8 `NS` records and 15 glue records, omitting the 16th `AAAA` record). Our parser still safely extracts the valid IPv4 glue records present in the packet.",
-        "- **CDN / Round-Robin differences**: Domains behind load balancers/CDNs (`google.com`, `www.microsoft.com`, `github.com`) may return different edge IPs depending on the querying resolver's source/EDNS subnet and round-robin rotation.",
+        f"- **Truncation / TCP fallback**: {tc_note}",
+        f"- **IP differences**: {diff_note}",
         "- **Trace files**: Full step-by-step traces and raw `dig` outputs are saved under `results/traces/`.",
         "",
         "## Trace Index",
@@ -279,7 +345,14 @@ def main():
     print(f"\nSaved comparison report to: {report_path}")
     print(f"Saved resolution traces to: {TRACES_DIR}")
 
-    mismatches = [r for r in rows + [bonus_row] if r["match"].startswith("MISMATCH")]
+    mismatches = [
+        r for r in rows + [bonus_row] if r["match"].startswith(("MISMATCH", "DIFF IP"))
+    ]
+    if mismatches:
+        print(
+            "Mismatches / IP diffs: "
+            + ", ".join(f"{r['domain']} ({r['match']})" for r in mismatches)
+        )
     return 1 if mismatches else 0
 
 

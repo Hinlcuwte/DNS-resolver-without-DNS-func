@@ -73,9 +73,11 @@ DEFAULT_TIMEOUT = 3.0
 
 def encode_domain_name(domain):
     """Encode a domain name into RFC 1035 QNAME label format."""
-    cleaned = domain.strip().rstrip(".")
-    if not cleaned:
+    cleaned = domain.strip()
+    if not cleaned or cleaned == ".":
         return b"\x00"
+    if cleaned.endswith("."):
+        cleaned = cleaned[:-1]
 
     labels = cleaned.split(".")
     encoded = bytearray()
@@ -222,34 +224,51 @@ def parse_question(data, offset):
 
 def _decode_rdata(data, rtype, rdata_offset, rdlength):
     """Decode common RDATA record payloads into human-readable values."""
-    rdata = data[rdata_offset : rdata_offset + rdlength]
+    rdata_end = rdata_offset + rdlength
+    rdata = data[rdata_offset:rdata_end]
 
-    if rtype == TYPE_A and rdlength == 4:
+    if rtype == TYPE_A:
+        if rdlength != 4:
+            raise ValueError(f"Invalid A record rdlength: {rdlength} (expected 4)")
         return socket.inet_ntop(socket.AF_INET, rdata)
-    if rtype == TYPE_AAAA and rdlength == 16:
+    if rtype == TYPE_AAAA:
+        if rdlength != 16:
+            raise ValueError(f"Invalid AAAA record rdlength: {rdlength} (expected 16)")
         return socket.inet_ntop(socket.AF_INET6, rdata)
     if rtype in (TYPE_NS, TYPE_CNAME, TYPE_PTR):
-        name, _ = decode_domain_name(data, rdata_offset)
+        name, end_pos = decode_domain_name(data, rdata_offset)
+        if end_pos != rdata_end:
+            raise ValueError(
+                f"Malformed {TYPE_NAMES.get(rtype, rtype)} RDATA: expected end {rdata_end}, got {end_pos}"
+            )
         return name
-    if rtype == TYPE_MX and rdlength >= 3:
+    if rtype == TYPE_MX:
+        if rdlength < 3:
+            raise ValueError(f"Invalid MX record rdlength: {rdlength} (expected >= 3)")
         pref = struct.unpack("!H", data[rdata_offset : rdata_offset + 2])[0]
-        exchange, _ = decode_domain_name(data, rdata_offset + 2)
+        exchange, end_pos = decode_domain_name(data, rdata_offset + 2)
+        if end_pos != rdata_end:
+            raise ValueError(f"Malformed MX RDATA: expected end {rdata_end}, got {end_pos}")
         return f"{pref} {exchange}"
-    if rtype == TYPE_SOA and rdlength >= 20:
+    if rtype == TYPE_SOA:
         mname, pos = decode_domain_name(data, rdata_offset)
+        if pos > rdata_end:
+            raise ValueError(f"Malformed SOA MNAME overran RDATA boundary ({pos} > {rdata_end})")
         rname, pos = decode_domain_name(data, pos)
-        if pos + 20 <= rdata_offset + rdlength:
-            serial, refresh, retry, expire, minimum = struct.unpack("!IIIII", data[pos : pos + 20])
-            return f"{mname} {rname} {serial} {refresh} {retry} {expire} {minimum}"
+        if pos + 20 != rdata_end:
+            raise ValueError(
+                f"Malformed SOA RDATA: expected end {rdata_end}, got {pos + 20}"
+            )
+        serial, refresh, retry, expire, minimum = struct.unpack("!IIIII", data[pos : pos + 20])
+        return f"{mname} {rname} {serial} {refresh} {retry} {expire} {minimum}"
     if rtype == TYPE_TXT:
         parts = []
         pos = rdata_offset
-        end = rdata_offset + rdlength
-        while pos < end:
+        while pos < rdata_end:
             txt_len = data[pos]
             pos += 1
-            if pos + txt_len > end:
-                break
+            if pos + txt_len > rdata_end:
+                raise ValueError(f"Truncated TXT record inside RDATA ({pos + txt_len} > {rdata_end})")
             parts.append(data[pos : pos + txt_len].decode("ascii", errors="replace"))
             pos += txt_len
         return " ".join(parts)
@@ -399,6 +418,27 @@ def _run_compression_tests():
     print("[Step 2] Compression pointer & cycle-protection unit tests: ALL PASSED (5/5)")
 
 
+def _step1_test(domain="hust.edu.vn", server=ROOT_SERVER_A):
+    """Step 1 test: send a single non-recursive UDP query to a root server."""
+    query_id, packet = build_query(domain, qtype=TYPE_A, qclass=CLASS_IN, rd=0)
+    print(f"[Step 1] Querying {server}:{DNS_PORT} for {domain} (ID=0x{query_id:04x}, RD=0)")
+    print(f"[Step 1] Request packet ({len(packet)} bytes): {packet.hex()}")
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(DEFAULT_TIMEOUT)
+        sock.sendto(packet, (server, DNS_PORT))
+        response, addr = sock.recvfrom(UDP_BUFFER_SIZE)
+
+    print(f"[Step 1] Received {len(response)} bytes from {addr[0]}:{addr[1]}")
+    print(f"[Step 1] Response header (12 bytes): {response[:12].hex()}")
+    resp_id, resp_flags, qd, an, ns, ar = struct.unpack("!HHHHHH", response[:12])
+    print(
+        f"[Step 1] ID=0x{resp_id:04x} (match={resp_id == query_id}), "
+        f"FLAGS=0x{resp_flags:04x}, QD={qd}, AN={an}, NS={ns}, AR={ar}"
+    )
+    print(f"[Step 1] Raw response hex (first 128 chars): {response.hex()[:128]}...")
+
+
 def _step2_test(domain="hust.edu.vn", server=ROOT_SERVER_A):
     """Step 2 test: offline compression tests + live root response parsing."""
     _run_compression_tests()
@@ -417,8 +457,11 @@ def _step2_test(domain="hust.edu.vn", server=ROOT_SERVER_A):
 
 
 if __name__ == "__main__":
-    target = sys.argv[1] if len(sys.argv) > 1 else "hust.edu.vn"
-    if len(sys.argv) > 2 and sys.argv[2] == "--step1":
+    args = sys.argv[1:]
+    is_step1 = "--step1" in args
+    positional = [a for a in args if a != "--step1"]
+    target = positional[0] if positional else "hust.edu.vn"
+    if is_step1:
         _step1_test(target)
     else:
         _step2_test(target)

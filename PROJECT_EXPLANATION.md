@@ -37,6 +37,7 @@ Key constraints enforced in the resolver modules (`src/dns_packet.py` and `src/r
 | [captures/trace_hust.pcapng](captures/trace_hust.pcapng) | Reference Wireshark packet capture for `hust.edu.vn`. |
 | [results/comparison.md](results/comparison.md) | Generated Markdown comparison table and technical notes across all tested domains. |
 | [results/traces/](results/traces/) | Saved step-by-step resolver traces and raw `dig` outputs for each tested domain (including the bonus missing-glue test `mit.edu`). |
+| [docs/index.html](docs/index.html) | Single-file animated step-by-step explainer website built from the docs and traces. |
 
 ---
 
@@ -45,21 +46,23 @@ Key constraints enforced in the resolver modules (`src/dns_packet.py` and `src/r
 ```mermaid
 flowchart TD
     Start["resolve(domain)"] --> Init["nameservers = 13 ROOT_SERVERS<br/>current_domain = normalized(domain)"]
-    Init --> NextNS{"More candidate<br/>nameservers?"}
-    NextNS -- "Yes" --> Send["send_udp_query(current_domain, server_ip, RD=0)<br/>recvfrom(4096), timeout=3.0s"]
+    Init --> Validate["Validate domain via<br/>encode_domain_name()"]
+    Validate -- "Invalid" --> RetInv["Return error (0 queries)"]
+    Validate -- "Valid" --> NextNS{"More candidate<br/>nameservers?"}
+    NextNS -- "Yes" --> Send["send_udp_query(current_domain, server_ip, RD=0)<br/>recvfrom(4096), timeout=3.0s; TCP fallback if TC=1"]
     Send --> NetErr{"Timeout / Socket Error /<br/>SERVFAIL / REFUSED / FORMERR?"}
     NetErr -- "Yes" --> NextNS
-    NetErr -- "No" --> RcodeCheck{"RCODE == NXDOMAIN?"}
+    NetErr -- "No" --> RcodeCheck{"RCODE == NXDOMAIN<br/>and AA == 1?"}
     RcodeCheck -- "Yes" --> RetNX["Return NXDOMAIN (stop)"]
-    RcodeCheck -- "No (NOERROR)" --> AnsCheck{"ANSWER contains<br/>matching A or CNAME?"}
+    RcodeCheck -- "No (NOERROR)" --> AnsCheck{"ANSWER contains<br/>target record or CNAME?"}
 
-    AnsCheck -- "A record found" --> RetIP["Return IPv4 A record(s)"]
+    AnsCheck -- "Target record found" --> RetIP["Return record(s) (A, MX, AAAA, ...)"]
     AnsCheck -- "CNAME only" --> Restart["Append alias to canonical_chain<br/>current_domain = target<br/>nameservers = ROOT_SERVERS"]
     Restart --> NextNS
 
-    AnsCheck -- "No usable ANSWER" --> AuthCheck{"AUTHORITY has<br/>NS records?"}
-    AuthCheck -- "No (SOA present)" --> RetND["Return NOERROR / NODATA"]
-    AuthCheck -- "No (empty)" --> NextNS
+    AnsCheck -- "No usable ANSWER" --> AuthCheck{"AUTHORITY has<br/>in-zone NS records?"}
+    AuthCheck -- "No (AA=1, NODATA)" --> RetND["Return NOERROR / NODATA"]
+    AuthCheck -- "No (empty / out-of-zone)" --> NextNS
     AuthCheck -- "Yes" --> GlueCheck{"ADDITIONAL has<br/>IPv4 A glue?"}
 
     GlueCheck -- "Yes" --> UseGlue["nameservers = glue IP list<br/>save glueless NS in reserve_hosts"]
@@ -152,22 +155,23 @@ Supported RDATA decoders in `_decode_rdata()`:
 
 #### Root Server Hints & Transport
 - `ROOT_SERVERS` (`src/resolver.py:52`) stores all 13 ICANN root server IPv4 addresses, starting with `a.root-servers.net` (`198.41.0.4`).
-- `send_udp_query()` (`src/resolver.py:75`) creates a UDP socket, sends the `RD=0` query to port `53`, and loops `recvfrom(4096)` until it receives a packet matching both the **16-bit transaction ID** and **source IP address** (or the `3.0s` deadline expires).
+- `send_udp_query()` (`src/resolver.py`) creates a UDP socket, sends the `RD=0` query to port `53`, and loops `recvfrom(4096)` until it receives a response (`QR=1`) matching both the **16-bit transaction ID** and **source IP address** (or the `3.0s` deadline expires). If the `TC=1` (truncated) flag is set, it retries automatically over TCP via `send_tcp_query()` (RFC 1035 §4.2.2).
 
 #### Handling Every DNS Scenario
-Inside `resolve()` (`src/resolver.py:177`):
+Inside `resolve()` (`src/resolver.py`):
 
-1. **Direct Answer (`A` records)**: `_extract_answer_chain()` (`src/resolver.py:107`) maps all `CNAME` and `A` records in the `ANSWER` section (case-insensitive) and follows any `CNAME` links already bundled in the same packet. If `A` records are found for the final target, they are returned immediately (preserving order and deduplicating).
-2. **`CNAME` Chains**: If the `ANSWER` section returns a `CNAME` alias without its target `A` record, the resolver appends the alias to `canonical_chain`, guards against `CNAME` loops (`seen_cname_targets`) and depth (`max_cname_depth=10`), clears `reserve_hosts`, resets `nameservers = ROOT_SERVERS`, and restarts resolution from the root for the alias.
-3. **Referrals with Glue**: `_extract_referral()` (`src/resolver.py:136`) collects `NS` hostnames from `AUTHORITY` and matches them against IPv4 `A` records in `ADDITIONAL`. When glue IPs are present, the resolver switches `nameservers` to those IPs and saves any glueless `NS` hostnames in `reserve_hosts` in case all glue IPs time out.
-4. **Missing Glue Records (`NO-GLUE`)**: When an `AUTHORITY` section lists `NS` hostnames without any IPv4 `A` glue in `ADDITIONAL` (common in cross-TLD delegations like `.edu -> .net`), `_resolve_glueless_hosts()` recursively calls `resolve(ns_host)` starting from root. It tracks `_seen_ns` and `max_glue_depth=4` to prevent infinite recursion, and stops resolving extra NS hosts once it has at least 2 working IPv4 addresses.
-5. **`NXDOMAIN` (`RCODE=3`)**: Immediately stops and returns `NXDOMAIN` (authoritative non-existence).
-6. **`NODATA` (`NOERROR` with `SOA` and no `A`/`NS`)**: Stops cleanly and reports `No A record found (NODATA/SOA)`.
-7. **Timeouts & Transient Errors**: On `socket.timeout`, `OSError`, parse errors, `SERVFAIL`, `REFUSED`, or `FORMERR`, the resolver logs the failure and tries the next nameserver in the current list. If every glue IP fails and `reserve_hosts` exist, it attempts recursive resolution of the reserve `NS` hosts before giving up.
+0. **Early Domain Validation**: Validates the input domain (and every `CNAME` target) using `encode_domain_name()` before entering the network loop, rejecting empty labels (including double trailing dots), non-ASCII labels, and oversized names immediately with 0 queries.
+1. **Direct Answer (`A`, `AAAA`, `MX`, `TXT`, `NS`, ...)**: `_extract_answer_chain()` maps all `CNAME` and target `qtype` records in the `ANSWER` section (case-insensitive), detects same-packet `CNAME` loops (including self-loops), and returns deduplicated records preserving order.
+2. **`CNAME` Chains**: If the `ANSWER` section returns a `CNAME` alias without its target record, the resolver appends the alias to `canonical_chain`, guards against `CNAME` loops (`seen_cname_targets`) and depth (`max_cname_depth=10`), clears `reserve_hosts`, resets `nameservers = ROOT_SERVERS`, and restarts resolution from the root for the alias.
+3. **Referrals with Glue & Out-of-Zone Filtering**: `_extract_referral()` filters `AUTHORITY` `NS` records individually so only records whose owner zone matches `current_domain` (or a parent zone) are kept, preventing out-of-zone referral poisoning. It matches kept `NS` hostnames against IPv4 `A` records in `ADDITIONAL` and saves glueless `NS` hostnames in `reserve_hosts`.
+4. **Missing Glue Records (`NO-GLUE`)**: When an `AUTHORITY` section lists `NS` hostnames without any IPv4 `A` glue in `ADDITIONAL` (common in cross-TLD delegations like `.edu -> .net`), `_resolve_glueless_hosts()` recursively calls `resolve(ns_host, qtype=TYPE_A)` starting from root. It tracks `_seen_ns` and `max_glue_depth=4` to prevent infinite recursion, stops once it has at least 2 working IPv4 addresses, and preserves any remaining `NS` hosts in `reserve_hosts` for fallback.
+5. **`NXDOMAIN` (`RCODE=3`)**: Accepted only when authoritative (`AA=1`); non-authoritative `NXDOMAIN` responses are ignored and the next nameserver is tried.
+6. **`NODATA` (`NOERROR`, `AA=1`, no target records)**: Accepts authoritative `NODATA` (with `SOA` or empty `AUTHORITY`) and exits cleanly with code `0`; non-authoritative `NODATA`/`SOA` is ignored so the next nameserver is tried.
+7. **Timeouts & Transient Errors**: On `socket.timeout`, `OSError`, parse errors, `SERVFAIL`, `REFUSED`, or `FORMERR`, the resolver logs the failure and tries the next nameserver (enforcing `max_hops` strictly inside the loop). If every glue IP fails and `reserve_hosts` exist, it attempts recursive resolution of the reserve `NS` hosts before giving up.
 8. **Referral Loop Protection**: Tracks `(current_domain, zone, sorted(ns_hosts))` in `seen_referral_states` so a misconfigured server cannot bounce the resolver into an endless referral loop.
 
-#### Note on `TC=1` (Truncated Responses)
-Without EDNS0, classic UDP DNS responses are capped at 512 bytes. During live testing, `198.41.0.4` returned `TC=1` on several referrals (for example, `hust.edu.vn` returned **493 bytes** containing all 8 `.vn` `NS` records, 8 IPv4 `A` glue records, and 7 IPv6 `AAAA` glue records—omitting only the 16th `AAAA` record because it would exceed 512 bytes). Because `recvfrom(4096)` reads the whole UDP datagram and the valid IPv4 glue records are already intact, our resolver logs `[TC=1]` and continues safely.
+#### Note on `TC=1` (Truncated Responses) & TCP Fallback
+Without EDNS0, classic UDP DNS responses are capped at 512 bytes. During live testing, `198.41.0.4` returned `TC=1` on several referrals (for example, `hust.edu.vn` returned **493 bytes** over UDP with 15 glue records, omitting the 16th `AAAA` record). When `response[2] & 0x02` (`TC=1`) is detected, `send_udp_query()` automatically retries over TCP port 53 (`send_tcp_query()` with a 2-byte length prefix per RFC 1035 §4.2.2) and retrieves the full untruncated response (e.g., **521 bytes** with `AR=16` for `hust.edu.vn`, **824 bytes** with `AR=26` for `google.com`).
 
 ---
 
@@ -227,6 +231,10 @@ python src/resolver.py www.microsoft.com
 python src/resolver.py mit.edu
 python src/resolver.py nonexistent-test-123.com
 
+# Query other record types (AAAA, MX, TXT, NS, CNAME, ...)
+python src/resolver.py google.com MX --quiet
+python src/resolver.py hust.edu.vn AAAA --quiet
+
 # Optional quiet summary only
 python src/resolver.py hust.edu.vn --quiet
 
@@ -242,12 +250,12 @@ Latest recorded run from [results/comparison.md](results/comparison.md):
 
 | Domain | Custom RCODE | `dig` RCODE | Custom IPv4 | `dig` IPv4 | Queries | Custom Time | `dig` Time | Result |
 | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| `hust.edu.vn` | `NOERROR` | `NOERROR` | `202.191.59.134` | `202.191.59.134` | 3 | 270.4 ms | 59.0 ms | EXACT MATCH |
-| `google.com` | `NOERROR` | `NOERROR` | 6 IPs (`74.125.200.x`) | 6 IPs (`74.125.24.x`) | 3 | 531.3 ms | 60.0 ms | Both `NOERROR` (round-robin/CDN) |
-| `www.microsoft.com` | `NOERROR` | `NOERROR` | `23.53.210.103` | `23.53.210.103` | 10 | 1535.2 ms | 62.0 ms | EXACT MATCH (2 CNAME hops) |
-| `github.com` | `NOERROR` | `NOERROR` | `20.205.243.166` | `20.6.7.17` | 3 | 480.5 ms | 58.0 ms | Both `NOERROR` (anycast/GeoDNS) |
-| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | — | — | 2 | 477.3 ms | 93.0 ms | EXACT MATCH (`NXDOMAIN`) |
-| `mit.edu` *(bonus glueless)* | `NOERROR` | `NOERROR` | `184.84.55.146` | `23.49.120.120` | 9 (2 glue) | 1490.1 ms | 167.0 ms | Both `NOERROR` (Akamai edge IP) |
+| `hust.edu.vn` | `NOERROR` | `NOERROR` | `202.191.59.134` | `202.191.59.134` | 4 | 3452.5 ms | 51.0 ms | EXACT MATCH (1 timeout, 1 TCP) |
+| `google.com` | `NOERROR` | `NOERROR` | 6 IPs (`74.125.200.x`) | 6 IPs (`172.217.70.x`) | 3 | 1130.0 ms | 48.0 ms | DIFF IP (round-robin/CDN, 1 TCP) |
+| `www.microsoft.com` | `NOERROR` | `NOERROR` | `23.53.210.103` | `23.53.210.103` | 11 | 8843.3 ms | 64.0 ms | EXACT MATCH (2 CNAME hops, 1 timeout, 4 TCP) |
+| `github.com` | `NOERROR` | `NOERROR` | `20.6.7.17` | `20.247.166.64` | 4 | 3340.6 ms | 55.0 ms | DIFF IP (anycast/GeoDNS, 1 timeout) |
+| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | — | — | 3 | 4030.7 ms | 100.0 ms | EXACT MATCH (`NXDOMAIN`, 1 timeout, 1 TCP) |
+| `mit.edu` *(bonus glueless)* | `NOERROR` | `NOERROR` | `184.84.55.146` | `23.15.150.186` | 9 (2 glue) | 4113.6 ms | 61.0 ms | DIFF IP (Akamai edge, 5 TCP) |
 
 **Why `dig` is faster and sometimes returns different CDN IPs:**
 - `dig` talks to the local/ISP recursive resolver, which keeps hot caches for root, TLD, and popular domains. Our resolver always starts cold at `198.41.0.4`.
@@ -258,6 +266,6 @@ Latest recorded run from [results/comparison.md](results/comparison.md):
 ## 8. Limitations & Possible Extensions
 
 - **No response caching**: Adding an in-memory TTL-based cache would drastically reduce latency for repeated TLD/NS lookups (especially during `CNAME` restarts and missing-glue recursion).
-- **No TCP fallback on `TC=1`**: When a response is truly truncated beyond usable records, retrying over TCP port 53 (with 2-byte length prefix per RFC 1035 §4.2.2) guarantees complete answers.
-- **No EDNS0 (`OPT` record)**: Advertising a 1232- or 4096-byte UDP payload size would eliminate most `TC=1` flags from root/TLD servers.
-- **IPv4 `A` only**: Extending the CLI and `send_udp_query()` for `AAAA` (IPv6) and `MX`/`TXT` queries would only require minimal changes because `_decode_rdata()` already parses them.
+- **No EDNS0 (`OPT` record)**: Advertising a 1232- or 4096-byte UDP payload size would eliminate most `TC=1` flags and TCP fallback round trips from root/TLD servers.
+- **No DNSSEC validation**: Records like `DS`, `RRSIG`, and `NSEC3` are parsed as raw hex and not cryptographically validated.
+- **IPv4 transport only**: Although `AAAA` (IPv6) records can be queried and decoded, sockets themselves use `AF_INET` (IPv4) to talk to nameservers.
