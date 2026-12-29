@@ -124,11 +124,11 @@ Stats          : 3 queries, 0 glue lookups, 0 CNAME restarts, 0 timeouts, 274.5 
 
 See [results/comparison.md](results/comparison.md) for the full report and traces:
 
-| Domain | Custom RCODE | `dig` RCODE | Queries | Result |
-| :--- | :--- | :--- | :---: | :--- |
-| `hust.edu.vn` | `NOERROR` | `NOERROR` | 4 | EXACT MATCH (`202.191.59.134`, 1 timeout failover, 1 TCP fallback) |
-| `google.com` | `NOERROR` | `NOERROR` | 3 | Both `NOERROR` (6 round-robin IPs, 1 TCP fallback) |
-| `www.microsoft.com` | `NOERROR` | `NOERROR` | 11 | EXACT MATCH (2-hop `CNAME` chain, `23.53.210.103`, 4 TCP fallbacks) |
-| `github.com` | `NOERROR` | `NOERROR` | 4 | Both `NOERROR` (anycast/GeoDNS IP, 1 timeout failover) |
-| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | 3 | EXACT MATCH (`NXDOMAIN`, 1 timeout failover, 1 TCP fallback) |
-| `mit.edu` *(bonus glueless)* | `NOERROR` | `NOERROR` | 9 | Both `NOERROR` (2 recursive glue lookups, 5 TCP fallbacks) |
+| Domain                     | RCODE      |  Hops | Result                                       |
+| :------------------------- | :--------- | :---: | :------------------------------------------- |
+| `hust.edu.vn`              | `NOERROR`  |   4   | EXACT (`202.191.59.134`, 1 TO, 1 TCP)        |
+| `google.com`               | `NOERROR`  |   3   | `NOERROR` (6 round-robin IPs, 1 TCP)         |
+| `www.microsoft.com`        | `NOERROR`  |   11  | EXACT (2 CNAME hops, `23.53.210.103`, 4 TCP) |
+| `github.com`               | `NOERROR`  |   4   | `NOERROR` (anycast/GeoDNS IP, 1 TO)          |
+| `nonexistent-test-123.com` | `NXDOMAIN` |   3   | EXACT (`NXDOMAIN`, 1 TO, 1 TCP)              |
+| `mit.edu` *(bonus)*        | `NOERROR`  |   9   | `NOERROR` (2 glue lookups, 5 TCP)            |

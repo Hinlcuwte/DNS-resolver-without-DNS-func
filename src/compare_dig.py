@@ -179,6 +179,62 @@ def save_trace_file(domain, res, dig_res, dig_trace_raw, filename=None):
     return out_path
 
 
+def _format_markdown_table(headers, alignments, data_rows):
+    """Render a Markdown table with vertically aligned column pipes."""
+    str_rows = [[str(c) for c in row] for row in data_rows]
+    widths = []
+    for idx, header in enumerate(headers):
+        col_max = max([len(header)] + [len(r[idx]) for r in str_rows])
+        align = alignments[idx]
+        min_w = 5 if align == "center" else 4
+        widths.append(max(col_max, min_w))
+
+    def _pad(text, width, align):
+        if align == "center":
+            return text.center(width)
+        if align == "right":
+            return text.rjust(width)
+        return text.ljust(width)
+
+    def _sep(width, align):
+        if align == "center":
+            return ":" + "-" * (width - 2) + ":"
+        if align == "right":
+            return "-" * (width - 1) + ":"
+        return ":" + "-" * (width - 1)
+
+    header_line = "| " + " | ".join(_pad(h, widths[i], alignments[i]) for i, h in enumerate(headers)) + " |"
+    sep_line = "| " + " | ".join(_sep(widths[i], alignments[i]) for i in range(len(headers))) + " |"
+    body_lines = [
+        "| " + " | ".join(_pad(row[i], widths[i], alignments[i]) for i in range(len(headers))) + " |"
+        for row in str_rows
+    ]
+    return [header_line, sep_line] + body_lines
+
+
+def _format_ip_cell(ips):
+    """Compact IPv4 cell for Markdown tables without losing count."""
+    if not ips:
+        return "—"
+    if len(ips) == 1:
+        return f"`{ips[0]}`"
+    return f"`{ips[0]}` (+{len(ips) - 1})"
+
+
+def _short_status(match):
+    """Compact status label for readable table widths."""
+    mapping = {
+        "EXACT MATCH": "EXACT",
+        "EXACT MATCH (NXDOMAIN)": "EXACT (NX)",
+        "EXACT MATCH (NODATA)": "EXACT (ND)",
+        "DIFF IP (check CDN/anycast)": "DIFF (CDN)",
+        "PARTIAL OVERLAP (round-robin/CDN)": "OVERLAP",
+        "SAME /24 SUBNET (CDN/round-robin)": "SAME /24",
+        "MATCH (same CNAME, CDN edge IP)": "CNAME/CDN",
+    }
+    return mapping.get(match, match)
+
+
 def write_comparison_report(rows, bonus_row):
     """Write Markdown comparison report to results/comparison.md."""
     report_path = os.path.join(RESULTS_DIR, "comparison.md")
@@ -196,23 +252,53 @@ def write_comparison_report(rows, bonus_row):
         "",
         "## Summary Comparison Table (5 Required Domains)",
         "",
-        "| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 (`A`) | `dig` IPv4 (`A`) | CNAME Chain | Queries | Timeouts | Custom Time (ms) | `dig` Query Time (ms) | Status |",
-        "| :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
     ]
 
+    summary_headers = [
+        "Domain",
+        "RCODE",
+        "Custom IPv4",
+        "`dig` IPv4",
+        "Hops",
+        "TO",
+        "Ours/`dig` ms",
+        "Status",
+    ]
+    summary_aligns = ["left", "left", "left", "left", "center", "center", "center", "left"]
+    summary_rows = []
+    detail_bullets = []
     for row in rows:
         res = row["res"]
         dig_res = row["dig"]
-        custom_ips = ", ".join(f"`{ip}`" for ip in res["ips"]) if res["ips"] else "—"
-        dig_ips = ", ".join(f"`{ip}`" for ip in dig_res["ips"]) if dig_res["ips"] else "—"
-        cname_str = " → ".join(f"`{c}`" for c in res["canonical_chain"]) if res["canonical_chain"] else "—"
-        lines.append(
-            f"| `{row['domain']}` | `{res['rcode_name']}` | `{dig_res['rcode_name']}` | "
-            f"{custom_ips} | {dig_ips} | {cname_str} | "
-            f"{res['hops']} | {res['timeouts']} | "
-            f"{res['elapsed_ms']:.1f} | {dig_res['query_time_ms']:.1f} | "
-            f"{row['match']} |"
+        rcode_cell = (
+            f"`{res['rcode_name']}`"
+            if res["rcode_name"] == dig_res["rcode_name"]
+            else f"`{res['rcode_name']}`/`{dig_res['rcode_name']}`"
         )
+        summary_rows.append([
+            f"`{row['domain']}`",
+            rcode_cell,
+            _format_ip_cell(res["ips"]),
+            _format_ip_cell(dig_res["ips"]),
+            str(res["hops"]),
+            str(res["timeouts"]),
+            f"{res['elapsed_ms']:.1f} / {dig_res['query_time_ms']:.1f}",
+            _short_status(row["match"]),
+        ])
+        if len(res["ips"]) > 1 or len(dig_res["ips"]) > 1:
+            detail_bullets.append(
+                f"- **`{row['domain']}` IPs** — Custom: "
+                f"{', '.join(f'`{ip}`' for ip in res['ips'])}; "
+                f"`dig`: {', '.join(f'`{ip}`' for ip in dig_res['ips'])}"
+            )
+        if res["canonical_chain"]:
+            chain = " → ".join(f"`{c}`" for c in res["canonical_chain"])
+            detail_bullets.append(f"- **`{row['domain']}` CNAME chain**: {chain}")
+
+    lines.extend(_format_markdown_table(summary_headers, summary_aligns, summary_rows))
+
+    if detail_bullets:
+        lines.extend(["", "### Multi-IP & CNAME Details", ""] + detail_bullets)
 
     primary_glueless = [r["domain"] for r in rows if r["res"]["glue_lookups"] > 0]
     if primary_glueless:
@@ -234,17 +320,38 @@ def write_comparison_report(rows, bonus_row):
         "",
         bonus_intro,
         "",
-        "| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 (`A`) | `dig` IPv4 (`A`) | Glue Lookups | Queries | TCP Fallbacks | Custom Time (ms) | Status |",
-        "| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
     ])
     br = bonus_row["res"]
     bd = bonus_row["dig"]
-    lines.append(
-        f"| `{bonus_row['domain']}` | `{br['rcode_name']}` | `{bd['rcode_name']}` | "
-        f"{', '.join(f'`{ip}`' for ip in br['ips']) if br['ips'] else '—'} | "
-        f"{', '.join(f'`{ip}`' for ip in bd['ips']) if bd['ips'] else '—'} | "
-        f"{br['glue_lookups']} | {br['hops']} | {br.get('tcp_fallbacks', 0)} | {br['elapsed_ms']:.1f} | {bonus_row['match']} |"
+    bonus_rcode = (
+        f"`{br['rcode_name']}`"
+        if br["rcode_name"] == bd["rcode_name"]
+        else f"`{br['rcode_name']}`/`{bd['rcode_name']}`"
     )
+    bonus_headers = [
+        "Domain",
+        "RCODE",
+        "Custom IPv4",
+        "`dig` IPv4",
+        "Glue",
+        "Hops",
+        "TCP",
+        "Time (ms)",
+        "Status",
+    ]
+    bonus_aligns = ["left", "left", "left", "left", "center", "center", "center", "center", "left"]
+    bonus_rows = [[
+        f"`{bonus_row['domain']}`",
+        bonus_rcode,
+        _format_ip_cell(br["ips"]),
+        _format_ip_cell(bd["ips"]),
+        str(br["glue_lookups"]),
+        str(br["hops"]),
+        str(br.get("tcp_fallbacks", 0)),
+        f"{br['elapsed_ms']:.1f}",
+        _short_status(bonus_row["match"]),
+    ]]
+    lines.extend(_format_markdown_table(bonus_headers, bonus_aligns, bonus_rows))
 
     all_rows = rows + [bonus_row]
     tcp_rows = [

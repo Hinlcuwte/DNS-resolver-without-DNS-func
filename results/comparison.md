@@ -11,21 +11,26 @@ Generated on: `2026-12-29 01:18:37 +0700`
 
 ## Summary Comparison Table (5 Required Domains)
 
-| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 (`A`) | `dig` IPv4 (`A`) | CNAME Chain | Queries | Timeouts | Custom Time (ms) | `dig` Query Time (ms) | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| `hust.edu.vn` | `NOERROR` | `NOERROR` | `202.191.59.134` | `202.191.59.134` | — | 4 | 1 | 3452.5 | 51.0 | EXACT MATCH |
-| `google.com` | `NOERROR` | `NOERROR` | `74.125.200.102`, `74.125.200.139`, `74.125.200.138`, `74.125.200.113`, `74.125.200.100`, `74.125.200.101` | `172.217.70.113`, `172.217.70.138`, `172.217.70.139`, `172.217.70.102`, `172.217.70.100`, `172.217.70.101` | — | 3 | 0 | 1130.0 | 48.0 | DIFF IP (check CDN/anycast) |
-| `www.microsoft.com` | `NOERROR` | `NOERROR` | `23.53.210.103` | `23.53.210.103` | `www.microsoft.com-c-3.edgekey.net` → `e13678.dscb.akamaiedge.net` | 11 | 1 | 8843.3 | 64.0 | EXACT MATCH |
-| `github.com` | `NOERROR` | `NOERROR` | `20.6.7.17` | `20.247.166.64` | — | 4 | 1 | 3340.6 | 55.0 | DIFF IP (check CDN/anycast) |
-| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | — | — | — | 3 | 1 | 4030.7 | 100.0 | EXACT MATCH (NXDOMAIN) |
+| Domain                     | RCODE      | Custom IPv4           | `dig` IPv4            |  Hops |   TO  | Ours/`dig` ms  | Status     |
+| :------------------------- | :--------- | :-------------------- | :-------------------- | :---: | :---: | :------------: | :--------- |
+| `hust.edu.vn`              | `NOERROR`  | `202.191.59.134`      | `202.191.59.134`      |   4   |   1   | 3452.5 / 51.0  | EXACT      |
+| `google.com`               | `NOERROR`  | `74.125.200.102` (+5) | `172.217.70.113` (+5) |   3   |   0   | 1130.0 / 48.0  | DIFF (CDN) |
+| `www.microsoft.com`        | `NOERROR`  | `23.53.210.103`       | `23.53.210.103`       |   11  |   1   | 8843.3 / 64.0  | EXACT      |
+| `github.com`               | `NOERROR`  | `20.6.7.17`           | `20.247.166.64`       |   4   |   1   | 3340.6 / 55.0  | DIFF (CDN) |
+| `nonexistent-test-123.com` | `NXDOMAIN` | —                     | —                     |   3   |   1   | 4030.7 / 100.0 | EXACT (NX) |
+
+### Multi-IP & CNAME Details
+
+- **`google.com` IPs** — Custom: `74.125.200.102`, `74.125.200.139`, `74.125.200.138`, `74.125.200.113`, `74.125.200.100`, `74.125.200.101`; `dig`: `172.217.70.113`, `172.217.70.138`, `172.217.70.139`, `172.217.70.102`, `172.217.70.100`, `172.217.70.101`
+- **`www.microsoft.com` CNAME chain**: `www.microsoft.com-c-3.edgekey.net` → `e13678.dscb.akamaiedge.net`
 
 ## Bonus Verification: Missing Glue Record Resolution
 
 None of the 5 primary domains returned a glueless delegation from their TLD servers in this run. To verify recursive missing-glue handling against live DNS infrastructure, we also tested `mit.edu`:
 
-| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 (`A`) | `dig` IPv4 (`A`) | Glue Lookups | Queries | TCP Fallbacks | Custom Time (ms) | Status |
-| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| `mit.edu` | `NOERROR` | `NOERROR` | `184.84.55.146` | `23.15.150.186` | 2 | 9 | 5 | 4113.6 | DIFF IP (check CDN/anycast) |
+| Domain    | RCODE     | Custom IPv4     | `dig` IPv4      |  Glue |  Hops |  TCP  | Time (ms) | Status     |
+| :-------- | :-------- | :-------------- | :-------------- | :---: | :---: | :---: | :-------: | :--------- |
+| `mit.edu` | `NOERROR` | `184.84.55.146` | `23.15.150.186` |   2   |   9   |   5   |   4113.6  | DIFF (CDN) |
 
 ## Technical Notes
 

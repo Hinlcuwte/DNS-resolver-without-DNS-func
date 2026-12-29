@@ -14,13 +14,13 @@ Root server (.) -> TLD server (.vn / .com / .net / .edu) -> Authoritative server
 
 Key constraints enforced in the resolver modules (`src/dns_packet.py` and `src/resolver.py`):
 
-| Constraint | How it is enforced |
-| :--- | :--- |
-| Standard library only | Only `socket`, `struct`, `sys`, `random`, and `time` are imported by the resolver modules. |
-| No external DNS libraries | Zero usage of `dnspython` or `socket.getaddrinfo()` anywhere in the codebase. |
-| Large UDP receive buffer | `sock.recvfrom(4096)` (`UDP_BUFFER_SIZE = 4096`) prevents dropping packets larger than 512 bytes. |
-| Socket timeout | `DEFAULT_TIMEOUT = 3.0` seconds per query, enforced against a wall-clock deadline when discarding stray packets. |
-| Non-recursive mode | Every query sets `RD=0`, starting from `a.root-servers.net` (`198.41.0.4:53`). |
+| Constraint                | How it is enforced                                              |
+| :------------------------ | :-------------------------------------------------------------- |
+| Standard library only     | Resolver uses only `socket`, `struct`, `sys`, `random`, `time`. |
+| No external DNS libraries | Zero `dnspython` or `socket.getaddrinfo()` calls anywhere.      |
+| Large UDP receive buffer  | `recvfrom(4096)` avoids dropping packets > 512 bytes.           |
+| Socket timeout            | `3.0s` deadline per query while filtering stray packets.        |
+| Non-recursive mode        | Sets `RD=0`, starting at `198.41.0.4:53` (`a.root`).            |
 
 > **Note:** Only the test harness [src/compare_dig.py](src/compare_dig.py) imports `os`, `re`, and `subprocess` so it can run the system `dig` binary side-by-side and write reports into `results/`.
 
@@ -28,16 +28,16 @@ Key constraints enforced in the resolver modules (`src/dns_packet.py` and `src/r
 
 ## 2. Repository Structure
 
-| Path | Purpose |
-| :--- | :--- |
-| [src/dns_packet.py](src/dns_packet.py) | **Steps 1 & 2:** RFC 1035 packet crafting, `QNAME` encoding, response parsing, `0xC0` name decompression with cycle protection, and offline unit tests. |
-| [src/resolver.py](src/resolver.py) | **Step 3:** Iterative resolution loop, 13 ICANN root server hints, `CNAME` chain restarts, recursive missing-glue resolution, `NXDOMAIN`/`NODATA` handling, and timeout/error fallback. |
-| [src/compare_dig.py](src/compare_dig.py) | **Step 4:** Verification script comparing our resolver against system `dig` and `dig +trace +nodnssec`, writing `results/comparison.md` and per-domain traces. |
-| [captures/dig_trace_hust.txt](captures/dig_trace_hust.txt) | Reference `dig +trace hust.edu.vn` capture collected before coding. |
-| [captures/trace_hust.pcapng](captures/trace_hust.pcapng) | Reference Wireshark packet capture for `hust.edu.vn`. |
-| [results/comparison.md](results/comparison.md) | Generated Markdown comparison table and technical notes across all tested domains. |
-| [results/traces/](results/traces/) | Saved step-by-step resolver traces and raw `dig` outputs for each tested domain (including the bonus missing-glue test `mit.edu`). |
-| [docs/index.html](docs/index.html) | Single-file animated step-by-step explainer website built from the docs and traces. |
+| Path                                                       | Purpose                                                   |
+| :--------------------------------------------------------- | :-------------------------------------------------------- |
+| [src/dns_packet.py](src/dns_packet.py)                     | **Steps 1–2:** RFC 1035 packet crafting, parsing, `0xC0`. |
+| [src/resolver.py](src/resolver.py)                         | **Step 3:** Iterative loop, CNAME, glue, TCP fallback.    |
+| [src/compare_dig.py](src/compare_dig.py)                   | **Step 4:** Compares resolver vs. system `dig`.           |
+| [captures/dig_trace_hust.txt](captures/dig_trace_hust.txt) | Reference `dig +trace hust.edu.vn` capture.               |
+| [captures/trace_hust.pcapng](captures/trace_hust.pcapng)   | Filtered 73-packet Wireshark capture for `hust.edu.vn`.   |
+| [results/comparison.md](results/comparison.md)             | Generated comparison report and technical notes.          |
+| [results/traces/](results/traces/)                         | Step-by-step traces and raw `dig` outputs per domain.     |
+| [docs/index.html](docs/index.html)                         | Animated single-file visual explainer website.            |
 
 ---
 
@@ -248,14 +248,14 @@ python src/compare_dig.py
 
 Latest recorded run from [results/comparison.md](results/comparison.md):
 
-| Domain | Custom RCODE | `dig` RCODE | Custom IPv4 | `dig` IPv4 | Queries | Custom Time | `dig` Time | Result |
-| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| `hust.edu.vn` | `NOERROR` | `NOERROR` | `202.191.59.134` | `202.191.59.134` | 4 | 3452.5 ms | 51.0 ms | EXACT MATCH (1 timeout, 1 TCP) |
-| `google.com` | `NOERROR` | `NOERROR` | 6 IPs (`74.125.200.x`) | 6 IPs (`172.217.70.x`) | 3 | 1130.0 ms | 48.0 ms | DIFF IP (round-robin/CDN, 1 TCP) |
-| `www.microsoft.com` | `NOERROR` | `NOERROR` | `23.53.210.103` | `23.53.210.103` | 11 | 8843.3 ms | 64.0 ms | EXACT MATCH (2 CNAME hops, 1 timeout, 4 TCP) |
-| `github.com` | `NOERROR` | `NOERROR` | `20.6.7.17` | `20.247.166.64` | 4 | 3340.6 ms | 55.0 ms | DIFF IP (anycast/GeoDNS, 1 timeout) |
-| `nonexistent-test-123.com` | `NXDOMAIN` | `NXDOMAIN` | — | — | 3 | 4030.7 ms | 100.0 ms | EXACT MATCH (`NXDOMAIN`, 1 timeout, 1 TCP) |
-| `mit.edu` *(bonus glueless)* | `NOERROR` | `NOERROR` | `184.84.55.146` | `23.15.150.186` | 9 (2 glue) | 4113.6 ms | 61.0 ms | DIFF IP (Akamai edge, 5 TCP) |
+| Domain                     | RCODE      | Custom IPv4           | `dig` IPv4            |  Hops |  Time (ms)   | Status        |
+| :------------------------- | :--------- | :-------------------- | :-------------------- | :---: | :----------: | :------------ |
+| `hust.edu.vn`              | `NOERROR`  | `202.191.59.134`      | `202.191.59.134`      |   4   | 3452.5/51.0  | EXACT (1 TCP) |
+| `google.com`               | `NOERROR`  | `74.125.200.102` (+5) | `172.217.70.113` (+5) |   3   | 1130.0/48.0  | DIFF (CDN)    |
+| `www.microsoft.com`        | `NOERROR`  | `23.53.210.103`       | `23.53.210.103`       |   11  | 8843.3/64.0  | EXACT (4 TCP) |
+| `github.com`               | `NOERROR`  | `20.6.7.17`           | `20.247.166.64`       |   4   | 3340.6/55.0  | DIFF (CDN)    |
+| `nonexistent-test-123.com` | `NXDOMAIN` | —                     | —                     |   3   | 4030.7/100.0 | EXACT (NX)    |
+| `mit.edu` *(bonus)*        | `NOERROR`  | `184.84.55.146`       | `23.15.150.186`       |   9   | 4113.6/61.0  | DIFF (2 glue) |
 
 **Why `dig` is faster and sometimes returns different CDN IPs:**
 - `dig` talks to the local/ISP recursive resolver, which keeps hot caches for root, TLD, and popular domains. Our resolver always starts cold at `198.41.0.4`.
