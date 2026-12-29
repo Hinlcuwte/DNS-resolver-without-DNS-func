@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DNS Packet Road — All 6 Iterative Cases</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --ink: #1e293b;
+      --muted: #526071;
+      --line: #d5dce6;
+      --crimson: #b91c2e;
+      --crimson-soft: #fef2f2;
+      --crimson-line: #e9a8b0;
+      --gold: #c97f00;
+      --gold-soft: #fffbeb;
+      --gold-line: #f3c868;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --blue-line: #a9cbfb;
+      --green: #047857;
+      --green-soft: #ecfdf5;
+      --green-line: #6ee7b7;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --mono: "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 16%, rgba(185, 28, 46, 0.055), transparent 36%),
+        radial-gradient(circle at 88% 82%, rgba(4, 120, 87, 0.055), transparent 34%),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* ---------- Header ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      z-index: 25;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      flex-shrink: 0;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--crimson);
+      color: #fff;
+      font-weight: 800;
+      font-size: clamp(0.64rem, 0.56rem + 0.2vw, 0.76rem);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .brand-title {
+      font-size: clamp(0.84rem, 0.70rem + 0.4vw, 1.06rem);
+      font-weight: 750;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+
+    .brand-title code {
+      font-family: var(--mono);
+      color: var(--crimson);
+      font-size: 0.96em;
+    }
+
+    .brand-title .ip-head {
+      font-family: var(--mono);
+      color: var(--green);
+      font-size: 0.96em;
+    }
+
+    .brand-title .ip-head.nx { color: var(--crimson); }
+
+    .brand-sub {
+      font-size: clamp(0.62rem, 0.54rem + 0.16vw, 0.73rem);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* Stepper dots */
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      border: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+
+    .step-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid #94a3b8;
+      background: #fff;
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 750;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background-color 0.18s, border-color 0.18s, color 0.18s, transform 0.18s;
+    }
+
+    .step-dot[hidden] { display: none; }
+    .step-dot:hover { border-color: var(--crimson); color: var(--crimson); }
+    .step-dot.done { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+    .step-dot.active {
+      background: var(--crimson);
+      border-color: var(--crimson);
+      color: #fff;
+      transform: scale(1.08);
+    }
+
+    .step-counter {
+      margin-left: 4px;
+      padding-right: 3px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: clamp(0.68rem, 0.6rem + 0.18vw, 0.78rem);
+      font-weight: 650;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+    }
+
+    .btn:hover:not(:disabled) { border-color: var(--crimson); color: var(--crimson); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn:focus-visible, .step-dot:focus-visible, .station:focus-visible, .case-tab:focus-visible {
+      outline: 2.5px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: var(--crimson);
+      border-color: var(--crimson);
+      color: #fff;
+      min-width: 68px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #991625;
+      border-color: #991625;
+      color: #fff;
+    }
+
+    .btn-speed {
+      background: var(--gold-soft);
+      border-color: var(--gold-line);
+      color: #8f5800;
+      min-width: 64px;
+    }
+
+    /* ---------- Accessible Single-Row Case Tab Bar ---------- */
+    .case-tabs {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 0 16px;
+      background: #eef2f7;
+      border-bottom: 1px solid var(--line);
+      z-index: 20;
+    }
+
+    .case-tabs::-webkit-scrollbar { display: none; }
+
+    .case-tab {
+      position: relative;
+      flex: none;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: clamp(0.66rem, 0.56rem + 0.2vw, 0.78rem);
+      font-weight: 700;
+      padding: 8px 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: color 0.16s, background-color 0.16s;
+    }
+
+    .case-tab:hover {
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    .case-tab[aria-selected="true"] {
+      color: var(--crimson);
+      background: var(--surface);
+    }
+
+    /* Non-color shape indicator (WCAG 1.4.1 & forced-colors safe, zero layout shift) */
+    .case-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--crimson);
+    }
+
+    .tab-badge {
+      font-family: var(--sans);
+      font-size: 0.64rem;
+      font-weight: 750;
+      padding: 1px 6px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+
+    .tb-exact { background: var(--green-soft); color: var(--green); }
+    .tb-cdn   { background: var(--blue-soft);  color: var(--blue); }
+    .tb-cname { background: var(--gold-soft);  color: #925900; }
+    .tb-nx    { background: var(--crimson-soft); color: var(--crimson); }
+    .tb-glue  { background: #f3e8ff; color: #6d28d9; }
+
+    /* ---------- Stage ---------- */
+    .stage {
+      display: grid;
+      place-items: center;
+      padding: 6px 12px;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .map-board {
+      position: relative;
+      /* Locked 1200:560 aspect ratio; fits inside 100dvh with zero scrolling */
+      width: min(calc(100vw - 24px), calc((100dvh - 156px) * 1200 / 560));
+      aspect-ratio: 1200 / 560;
+      background:
+        radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px) 0 0 / 24px 24px,
+        var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .road-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    .road-base {
+      fill: none;
+      stroke: #e2e8f0;
+      stroke-width: 10;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 0.2s;
+    }
+
+    .road-center {
+      fill: none;
+      stroke: #cbd5e1;
+      stroke-width: 1.8;
+      stroke-dasharray: 6 7;
+      stroke-linecap: round;
+      transition: opacity 0.2s;
+    }
+
+    .road-active {
+      fill: none;
+      stroke-width: 4.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+
+    .road-active.traveled { opacity: 0.42; }
+    .road-active.current { opacity: 1; }
+
+    .road-dash-flow {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2;
+      stroke-dasharray: 8 14;
+      stroke-linecap: round;
+      opacity: 0;
+    }
+
+    .road-dash-flow.current { opacity: 0.9; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .road-dash-flow.current { animation: dashMove 1.1s linear infinite; }
+      @keyframes dashMove {
+        from { stroke-dashoffset: 44; }
+        to { stroke-dashoffset: 0; }
+      }
+    }
+
+    .dir-arrow {
+      transition: opacity 0.25s, fill 0.25s;
+      opacity: 0.42;
+    }
+    .dir-arrow.traveled { opacity: 0.75; }
+    .dir-arrow.current { opacity: 1; }
+    .lane-unused { opacity: 0.14 !important; }
+
+    /* ---------- Corner Overview Tag (top-left) ---------- */
+    .corner-note {
+      position: absolute;
+      left: 1.67%;
+      top: 2.5%;
+      width: 19%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      font-size: clamp(0.58rem, 0.46rem + 0.22vw, 0.72rem);
+      color: var(--muted);
+      line-height: 1.34;
+    }
+
+    .corner-note strong {
+      display: block;
+      color: var(--ink);
+      font-size: 1.02em;
+      margin-bottom: 2px;
+    }
+
+    .corner-note code {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--crimson);
+      font-size: 0.95em;
+    }
+
+    .corner-note.solved {
+      background: var(--green-soft);
+      border: 1.5px solid var(--green);
+      color: #065f46;
+    }
+    .corner-note.solved strong { color: var(--green); }
+
+    .corner-note.solved-nx {
+      background: var(--crimson-soft);
+      border: 1.5px solid var(--crimson);
+      color: #7f1d1d;
+    }
+    .corner-note.solved-nx strong { color: var(--crimson); }
+
+    /* ---------- Bottom-left Legend ---------- */
+    .corner-legend {
+      position: absolute;
+      left: 1.67%;
+      top: 77.5%;
+      width: 19%;
+      padding: 8px 9px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      font-size: clamp(0.54rem, 0.44rem + 0.2vw, 0.68rem);
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .legend-swatch {
+      width: 14px;
+      height: 4px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+
+    /* ---------- Stations ---------- */
+    .station {
+      position: absolute;
+      border-radius: 14px;
+      background: #fff;
+      border: 2px solid var(--line);
+      box-shadow: 0 5px 16px rgba(15, 23, 42, 0.06);
+      padding: 9px 11px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      transition: border-color 0.25s, background-color 0.25s, box-shadow 0.25s, opacity 0.25s;
+    }
+
+    .station.locked { opacity: 0.46; border-style: dashed; }
+    .station.unused { opacity: 0.30; border-style: dashed; cursor: default; }
+    .station.unlocked { opacity: 1; }
+    .station.active { box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14); }
+
+    .st-resolver {
+      left: 1.67%; top: 27.5%; width: 19%; height: 45%;
+      border-color: var(--crimson);
+      background: linear-gradient(180deg, var(--crimson-soft) 0%, #ffffff 34%);
+    }
+    .st-root { left: 77.17%; top: 2.5%; width: 21.17%; height: 19.6%; }
+    .st-root.unlocked, .st-root.active { border-color: var(--gold); background: linear-gradient(180deg, var(--gold-soft), #fff 46%); }
+    .st-tld { left: 77.17%; top: 40.2%; width: 21.17%; height: 19.6%; }
+    .st-tld.unlocked, .st-tld.active { border-color: var(--blue); background: linear-gradient(180deg, var(--blue-soft), #fff 46%); }
+    .st-auth { left: 77.17%; top: 77.9%; width: 21.17%; height: 19.6%; }
+    .st-auth.unlocked, .st-auth.active { border-color: var(--green); background: linear-gradient(180deg, var(--green-soft), #fff 46%); }
+
+    .st-kicker {
+      font-size: clamp(0.54rem, 0.44rem + 0.2vw, 0.66rem);
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .st-resolver .st-kicker { color: var(--crimson); }
+    .st-root .st-kicker { color: var(--gold); }
+    .st-tld .st-kicker { color: var(--blue); }
+    .st-auth .st-kicker { color: var(--green); }
+
+    .st-name {
+      font-size: clamp(0.72rem, 0.58rem + 0.34vw, 0.94rem);
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.16;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .st-ip {
+      font-family: var(--mono);
+      font-size: clamp(0.60rem, 0.48rem + 0.22vw, 0.76rem);
+      font-weight: 700;
+      color: var(--ink);
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 5px;
+      display: inline-block;
+      width: fit-content;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .st-meta {
+      font-size: clamp(0.54rem, 0.44rem + 0.18vw, 0.66rem);
+      color: var(--muted);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .st-final {
+      margin-top: 4px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      border: 1.5px dashed #cbd5e1;
+      text-align: center;
+      transition: background-color 0.25s, border-color 0.25s;
+    }
+
+    .st-final-lbl {
+      font-size: clamp(0.52rem, 0.42rem + 0.18vw, 0.62rem);
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .st-final-val {
+      font-family: var(--mono);
+      font-size: clamp(0.70rem, 0.56rem + 0.34vw, 0.92rem);
+      font-weight: 800;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .st-final.unlocked {
+      background: var(--green);
+      border-style: solid;
+      border-color: #065f46;
+    }
+    .st-final.unlocked .st-final-lbl { color: #d1fae5; }
+    .st-final.unlocked .st-final-val { color: #fff; }
+
+    .st-final.unlocked-nx {
+      background: var(--crimson);
+      border-style: solid;
+      border-color: #7f1d1d;
+    }
+    .st-final.unlocked-nx .st-final-lbl { color: #fee2e2; }
+    .st-final.unlocked-nx .st-final-val { color: #fff; }
+
+    /* ---------- Permanent Lane Sign Pills ---------- */
+    .lane-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1.5px solid #cbd5e1;
+      color: #64748b;
+      font-family: var(--mono);
+      font-size: clamp(0.53rem, 0.42rem + 0.20vw, 0.68rem);
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      transition: background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, box-shadow 0.2s;
+      opacity: 0.55;
+      z-index: 6;
+    }
+
+    .lane-pill[hidden] { display: none; }
+    .lane-pill:hover { opacity: 1; }
+    .lane-pill.traveled { opacity: 0.95; }
+    .lane-pill.current {
+      opacity: 1;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+      z-index: 8;
+    }
+
+    .lane-pill.out.traveled { border-color: var(--crimson-line); background: var(--crimson-soft); color: var(--crimson); }
+    .lane-pill.out.current  { border-color: var(--crimson); background: var(--crimson); color: #fff; }
+
+    .lane-pill.ret-root.traveled { border-color: var(--gold-line); background: var(--gold-soft); color: #925900; }
+    .lane-pill.ret-root.current  { border-color: var(--gold); background: var(--gold); color: #fff; }
+
+    .lane-pill.ret-tld.traveled { border-color: var(--blue-line); background: var(--blue-soft); color: var(--blue); }
+    .lane-pill.ret-tld.current  { border-color: var(--blue); background: var(--blue); color: #fff; }
+
+    .lane-pill.ret-tld-nx.traveled { border-color: var(--crimson-line); background: var(--crimson-soft); color: var(--crimson); }
+    .lane-pill.ret-tld-nx.current  { border-color: var(--crimson); background: var(--crimson); color: #fff; }
+
+    .lane-pill.ret-auth.traveled { border-color: var(--green-line); background: var(--green-soft); color: var(--green); }
+    .lane-pill.ret-auth.current  { border-color: var(--green); background: var(--green); color: #fff; }
+
+    /* Verified flat SVG lane positions (x=455..926, mid=690.5) */
+    #pill-1 { left: 57.54%; top: 7.50%; }
+    #pill-2 { left: 57.54%; top: 16.43%; }
+    #pill-3 { left: 57.54%; top: 46.43%; }
+    #pill-4 { left: 57.54%; top: 53.93%; }
+    #pill-5 { left: 57.54%; top: 83.21%; }
+    #pill-6 { left: 57.54%; top: 92.50%; }
+
+    /* ---------- Active On-Road Annotation Callout ---------- */
+    .callout {
+      position: absolute;
+      width: 37.5%;
+      padding: 7px 11px;
+      border-radius: 11px;
+      background: #fff;
+      border: 2px solid var(--crimson);
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+      z-index: 12;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s, border-color 0.2s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .callout { transition: opacity 0.15s, border-color 0.15s; }
+    }
+
+    .callout.tone-crimson { border-color: var(--crimson); background: #fffafa; }
+    .callout.tone-gold    { border-color: var(--gold);    background: #fffdf5; }
+    .callout.tone-blue    { border-color: var(--blue);    background: #f7fbff; }
+    .callout.tone-green   { border-color: var(--green);   background: #f3fef8; }
+
+    .callout-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+
+    .callout-title {
+      font-size: clamp(0.66rem, 0.54rem + 0.26vw, 0.84rem);
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .callout-tag {
+      font-family: var(--mono);
+      font-size: clamp(0.53rem, 0.43rem + 0.18vw, 0.64rem);
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .tone-crimson .callout-tag { background: var(--crimson); }
+    .tone-gold    .callout-tag { background: var(--gold); }
+    .tone-blue    .callout-tag { background: var(--blue); }
+    .tone-green   .callout-tag { background: var(--green); }
+
+    .callout-text {
+      font-size: clamp(0.56rem, 0.45rem + 0.20vw, 0.70rem);
+      line-height: 1.28;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .callout-bytes {
+      font-family: var(--mono);
+      font-size: clamp(0.53rem, 0.42rem + 0.18vw, 0.66rem);
+      font-weight: 700;
+      padding: 4px 7px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .callout-bytes .hl { color: #fde68a; }
+    .callout-bytes .ok { color: #86efac; }
+    .callout-bytes .nx { color: #fca5a5; }
+
+    /* ---------- Traveling Packet ---------- */
+    .packet-runner {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate3d(0, 0, 0);
+      pointer-events: none;
+      z-index: 15;
+      will-change: transform;
+    }
+
+    .packet-chip {
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: var(--crimson);
+      color: #fff;
+      border: 2px solid #fff;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+      font-family: var(--mono);
+      font-size: clamp(0.54rem, 0.44rem + 0.2vw, 0.68rem);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .packet-chip.tone-gold  { background: var(--gold); }
+    .packet-chip.tone-blue  { background: var(--blue); }
+    .packet-chip.tone-green { background: var(--green); }
+
+    .pkt-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #fde68a;
+      flex-shrink: 0;
+    }
+
+    /* ---------- Footer Knowledge Bar ---------- */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      z-index: 20;
+    }
+
+    .crumbs {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .crumb {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      border: 1px solid var(--line);
+      color: #64748b;
+      font-family: var(--mono);
+      font-size: clamp(0.56rem, 0.46rem + 0.18vw, 0.70rem);
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+    }
+
+    .crumb.unlocked {
+      background: #fff;
+      border-color: var(--crimson-line);
+      color: var(--ink);
+    }
+
+    .crumb.final.unlocked {
+      background: var(--green);
+      border-color: #065f46;
+      color: #fff;
+    }
+
+    .crumb.final-nx.unlocked {
+      background: var(--crimson);
+      border-color: #7f1d1d;
+      color: #fff;
+    }
+
+    .crumb-sep { color: #94a3b8; font-weight: 800; font-size: 0.72rem; }
+
+    .kbd-hint {
+      font-size: clamp(0.58rem, 0.48rem + 0.16vw, 0.70rem);
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .kbd-hint kbd {
+      font-family: var(--mono);
+      font-size: 0.92em;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: var(--ink);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">DNS ROAD</span>
+        <div>
+          <div class="brand-title">Road to <code id="headDomain">hust.edu.vn</code> → <span class="ip-head" id="headResult">202.191.59.134</span></div>
+          <div class="brand-sub" id="headSub">RFC 1035 iterative trace · Non-recursive (RD=0) · Cold start from Root</div>
+        </div>
+      </div>
+
+      <nav class="stepper" aria-label="Resolution steps">
+        <button class="step-dot" data-step="1" aria-label="Go to step 1">1</button>
+        <button class="step-dot" data-step="2" aria-label="Go to step 2">2</button>
+        <button class="step-dot" data-step="3" aria-label="Go to step 3">3</button>
+        <button class="step-dot" data-step="4" aria-label="Go to step 4">4</button>
+        <button class="step-dot" data-step="5" aria-label="Go to step 5">5</button>
+        <button class="step-dot" data-step="6" aria-label="Go to step 6">6</button>
+        <span class="step-counter" id="stepCounter">Step 1 / 6</span>
+      </nav>
+
+      <div class="controls">
+        <button class="btn" id="btnPrev" aria-label="Previous step">◀ Prev</button>
+        <button class="btn btn-primary" id="btnPlay">Play</button>
+        <button class="btn" id="btnNext" aria-label="Next step">Next ▶</button>
+        <button class="btn" id="btnReset">Reset</button>
+        <button class="btn btn-speed" id="btnSpeed" title="Toggle packet travel speed">Slow</button>
+      </div>
+    </header>
+
+    <!-- ACCESSIBLE SINGLE-ROW CASE TAB BAR -->
+    <div class="case-tabs" id="caseTablist" role="tablist" focusgroup="tablist nomemory" aria-label="DNS resolution cases">
+      <button type="button" class="case-tab" role="tab" id="tab-hust" data-case="hust" aria-selected="true" tabindex="0" focusgroupstart>
+        hust.edu.vn <span class="tab-badge tb-exact">EXACT</span>
+      </button>
+      <button type="button" class="case-tab" role="tab" id="tab-google" data-case="google" aria-selected="false" tabindex="-1">
+        google.com <span class="tab-badge tb-cdn">6 IPs</span>
+      </button>
+      <button type="button" class="case-tab" role="tab" id="tab-microsoft" data-case="microsoft" aria-selected="false" tabindex="-1">
+        www.microsoft.com <span class="tab-badge tb-cname">CNAME ×2</span>
+      </button>
+      <button type="button" class="case-tab" role="tab" id="tab-github" data-case="github" aria-selected="false" tabindex="-1">
+        github.com <span class="tab-badge tb-cdn">CDN</span>
+      </button>
+      <button type="button" class="case-tab" role="tab" id="tab-nx" data-case="nx" aria-selected="false" tabindex="-1">
+        nonexistent-test-123.com <span class="tab-badge tb-nx">NXDOMAIN</span>
+      </button>
+      <button type="button" class="case-tab" role="tab" id="tab-mit" data-case="mit" aria-selected="false" tabindex="-1">
+        mit.edu <span class="tab-badge tb-glue">No Glue</span>
+      </button>
+    </div>
+
+    <!-- MAIN ZERO-SCROLL ROAD PANEL -->
+    <main class="stage" id="casePanel" role="tabpanel" aria-labelledby="tab-hust">
+      <div class="map-board" id="mapBoard" aria-label="Interactive road diagram showing how the selected domain resolves">
+        <svg class="road-svg" id="roadSvg" viewBox="0 0 1200 560" aria-hidden="true">
+          <!-- Road base beds -->
+          <path class="road-base" id="base-1" d="M 248 214 C 340 214, 355 42, 455 42 L 926 42" />
+          <path class="road-base" id="base-2" d="M 926 92 L 455 92 C 365 92, 350 242, 248 242" />
+          <path class="road-base" id="base-3" d="M 248 260 L 926 260" />
+          <path class="road-base" id="base-4" d="M 926 302 L 248 302" />
+          <path class="road-base" id="base-5" d="M 248 332 C 350 332, 365 466, 455 466 L 926 466" />
+          <path class="road-base" id="base-6" d="M 926 518 L 455 518 C 355 518, 340 362, 248 362" />
+
+          <!-- Subtle dashed lane centerlines -->
+          <path class="road-center" id="ctr-1" d="M 248 214 C 340 214, 355 42, 455 42 L 926 42" />
+          <path class="road-center" id="ctr-2" d="M 926 92 L 455 92 C 365 92, 350 242, 248 242" />
+          <path class="road-center" id="ctr-3" d="M 248 260 L 926 260" />
+          <path class="road-center" id="ctr-4" d="M 926 302 L 248 302" />
+          <path class="road-center" id="ctr-5" d="M 248 332 C 350 332, 365 466, 455 466 L 926 466" />
+          <path class="road-center" id="ctr-6" d="M 926 518 L 455 518 C 355 518, 340 362, 248 362" />
+
+          <!-- Active colored paths -->
+          <path class="road-active" id="path-1" stroke="#b91c2e" d="M 248 214 C 340 214, 355 42, 455 42 L 926 42" />
+          <path class="road-active" id="path-2" stroke="#c97f00" d="M 926 92 L 455 92 C 365 92, 350 242, 248 242" />
+          <path class="road-active" id="path-3" stroke="#b91c2e" d="M 248 260 L 926 260" />
+          <path class="road-active" id="path-4" stroke="#1d4ed8" d="M 926 302 L 248 302" />
+          <path class="road-active" id="path-5" stroke="#b91c2e" d="M 248 332 C 350 332, 365 466, 455 466 L 926 466" />
+          <path class="road-active" id="path-6" stroke="#047857" d="M 926 518 L 455 518 C 355 518, 340 362, 248 362" />
+
+          <!-- Animated white dashes on currently active lane -->
+          <path class="road-dash-flow" id="dash-1" d="M 248 214 C 340 214, 355 42, 455 42 L 926 42" />
+          <path class="road-dash-flow" id="dash-2" d="M 926 92 L 455 92 C 365 92, 350 242, 248 242" />
+          <path class="road-dash-flow" id="dash-3" d="M 248 260 L 926 260" />
+          <path class="road-dash-flow" id="dash-4" d="M 926 302 L 248 302" />
+          <path class="road-dash-flow" id="dash-5" d="M 248 332 C 350 332, 365 466, 455 466 L 926 466" />
+          <path class="road-dash-flow" id="dash-6" d="M 926 518 L 455 518 C 355 518, 340 362, 248 362" />
+
+          <!-- Directional chevron arrowheads -->
+          <polygon class="dir-arrow" id="arr-1" fill="#b91c2e" points="924,42 911,35 911,49" />
+          <polygon class="dir-arrow" id="arr-2" fill="#c97f00" points="250,242 263,235 263,249" />
+          <polygon class="dir-arrow" id="arr-3" fill="#b91c2e" points="924,260 911,253 911,267" />
+          <polygon class="dir-arrow" id="arr-4" fill="#1d4ed8" points="250,302 263,295 263,309" />
+          <polygon class="dir-arrow" id="arr-5" fill="#b91c2e" points="924,466 911,459 911,473" />
+          <polygon class="dir-arrow" id="arr-6" fill="#047857" points="250,362 263,355 263,369" />
+
+          <!-- Connector stem from active annotation card to active lane -->
+          <line id="calloutStem" x1="681" y1="123" x2="681" y2="42" stroke="#b91c2e" stroke-width="2" stroke-dasharray="4 3" />
+          <circle id="calloutDot" cx="681" cy="42" r="4.5" fill="#b91c2e" stroke="#fff" stroke-width="1.5" />
+        </svg>
+
+        <!-- Top-left overview / completion badge -->
+        <div class="corner-note" id="cornerNote"></div>
+
+        <!-- Bottom-left lane color legend -->
+        <div class="corner-legend" id="cornerLegend" aria-hidden="true"></div>
+
+        <!-- STATIONS -->
+        <button class="station st-resolver unlocked active" id="st-0" data-step="1" type="button">
+          <div>
+            <div class="st-kicker">Station 0 · Client</div>
+            <div class="st-name" style="margin-top:3px">Your Resolver</div>
+          </div>
+          <div>
+            <span class="st-ip">src/resolver.py</span>
+            <div class="st-meta" style="margin-top:4px">UDP 4096B · 3.0s timeout<br>Flags: <strong>0x0000 (RD=0)</strong></div>
+          </div>
+          <div class="st-final" id="finalBox">
+            <div class="st-final-lbl" id="finalLbl">Waiting for A record…</div>
+            <div class="st-final-val" id="finalVal">?.?.?.?</div>
+          </div>
+        </button>
+
+        <button class="station st-root unlocked" id="st-1" data-step="2" type="button">
+          <div class="st-kicker" id="st1Kicker"></div>
+          <div class="st-name" id="st1Name"></div>
+          <div class="st-ip" id="st1Ip"></div>
+          <div class="st-meta" id="st1Meta"></div>
+        </button>
+
+        <button class="station st-tld locked" id="st-2" data-step="4" type="button">
+          <div class="st-kicker" id="st2Kicker"></div>
+          <div class="st-name" id="st2Name"></div>
+          <div class="st-ip" id="st2Ip"></div>
+          <div class="st-meta" id="st2Meta"></div>
+        </button>
+
+        <button class="station st-auth locked" id="st-3" data-step="6" type="button">
+          <div class="st-kicker" id="st3Kicker"></div>
+          <div class="st-name" id="st3Name"></div>
+          <div class="st-ip" id="st3Ip"></div>
+          <div class="st-meta" id="st3Meta"></div>
+        </button>
+
+        <!-- 6 PERMANENT ON-ROAD SIGN PILLS -->
+        <button class="lane-pill out" id="pill-1" data-step="1" type="button"></button>
+        <button class="lane-pill ret-root" id="pill-2" data-step="2" type="button"></button>
+        <button class="lane-pill out" id="pill-3" data-step="3" type="button"></button>
+        <button class="lane-pill ret-tld" id="pill-4" data-step="4" type="button"></button>
+        <button class="lane-pill out" id="pill-5" data-step="5" type="button"></button>
+        <button class="lane-pill ret-auth" id="pill-6" data-step="6" type="button"></button>
+
+        <!-- ACTIVE ON-ROAD ANNOTATION CALLOUT -->
+        <aside class="callout tone-crimson" id="callout" aria-live="polite">
+          <div class="callout-head">
+            <div class="callout-title" id="calloutTitle"></div>
+            <div class="callout-tag" id="calloutTag"></div>
+          </div>
+          <div class="callout-text" id="calloutText"></div>
+          <div class="callout-bytes" id="calloutBytes"></div>
+        </aside>
+
+        <!-- MOVING PACKET (transform: translate3d only) -->
+        <div class="packet-runner" id="packetRunner" aria-hidden="true">
+          <div class="packet-chip" id="packetChip">
+            <span class="pkt-dot"></span>
+            <span id="packetText"></span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- FOOTER KNOWLEDGE BAR -->
+    <footer class="footer">
+      <div class="crumbs" id="crumbs" aria-label="Addresses discovered along the road"></div>
+      <div class="kbd-hint">
+        <kbd>←</kbd> <kbd>→</kbd> Step · <kbd>Space</kbd> Play/Pause · <kbd>R</kbd> Reset
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const CASES = {
+        hust: {
+          tabId: "tab-hust",
+          domain: "hust.edu.vn",
+          resultLabel: "202.191.59.134",
+          isNx: false,
+          subtitle: "RFC 1035 iterative trace · Non-recursive (RD=0) · Baseline exact match",
+          finalLblWait: "Waiting for A record…",
+          finalLblDone: "IPv4 Resolved (AA=1)",
+          finalValDone: "202.191.59.134",
+          overviewHtml: '<strong>Cold Iterative Lookup</strong>No cache, no <code>8.8.8.8</code>. Your code only knows Root IP <code>198.41.0.4</code> and follows glue IPs step by step.',
+          solvedHtml: '<strong>✓ Resolved in 4 Hops</strong>Total: <code>3452.5 ms</code> (1 timeout, 1 TCP) · Final hop: <code>4.2 ms</code> · Exact match with <code>dig</code> &amp; Frame 70.',
+          legend: [
+            ["var(--crimson)", "Outbound Query (RD=0, 29B)"],
+            ["var(--gold)", "Root Referral (.vn glue)"],
+            ["var(--blue)", ".vn TLD Referral (HUST glue)"],
+            ["var(--green)", "Authoritative Answer (AA=1)"]
+          ],
+          stations: [
+            { kicker: "Station 1 · Root ( . )", name: "a.root-servers.net", ip: "198.41.0.4:53", meta: "Failover: b.root (170.247.170.2)", unlockAt: 1 },
+            { kicker: "Station 2 · .vn TLD", name: "a.dns-servers.vn", ipLocked: "Locked (need glue)", ip: "194.0.1.18:53", meta: "Manages all .vn zones", unlockAt: 2 },
+            { kicker: "Station 3 · Authoritative", name: "dns.hust.edu.vn", ipLocked: "Locked (need glue)", ip: "202.191.57.194:53", meta: "Owns hust.edu.vn records", unlockAt: 4 }
+          ],
+          pills: [
+            "① 29B UDP · RD=0 · Q: hust.edu.vn (A)",
+            "② 521B [TCP] · AN=0, NS=8, AR=16 → Glue 194.0.1.18",
+            "③ 29B UDP · RD=0 → 194.0.1.18:53",
+            "④ 98B UDP · AN=0, NS=2, AR=2 → Glue 202.191.57.194",
+            "⑤ 29B UDP · RD=0 → 202.191.57.194:53",
+            "⑥ 45B UDP · AA=1, AN=1 → A 202.191.59.134 (3600s)"
+          ],
+          crumbs: [
+            { text: "Target: hust.edu.vn", at: 1 },
+            { text: "1. Root: 198.41.0.4", at: 1 },
+            { text: "2. .vn Glue: 194.0.1.18", at: 2 },
+            { text: "3. HUST Glue: 202.191.57.194", at: 4 },
+            { text: "IP: 202.191.59.134", at: 6, final: true }
+          ],
+          steps: [
+            { id: 1, tone: "crimson", title: "Step 1 · Send Query to Root", tag: "29B · UDP", packet: "Q: hust.edu.vn [29B]", text: "Packs a 12-byte header (RD=0, random ID) plus length-prefixed QNAME and asks a.root-servers.net (198.41.0.4:53) for the A record.", bytes: '<span class="hl">HDR:12B</span> RD=0 | <span class="hl">QNAME:</span> 04 hust 03 edu 02 vn 00 | QTYPE=A', station: "st-0", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 42, color: "#b91c2e" } },
+            { id: 2, tone: "gold", title: "Step 2 · Root Refers to .vn TLD", tag: "521B · TCP*", packet: "REF: .vn → 194.0.1.18", text: "Root does NOT know HUST's IP (AN=0). After a.root timed out, b.root (170.247.170.2) fell back to TCP (521B, 208.5ms) with 8 .vn NS + glue 194.0.1.18.", bytes: 'NOERROR [TCP] AN=0 NS=8 AR=16 | <span class="ok">Glue: a.dns-servers.vn = 194.0.1.18</span>', station: "st-1", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 92, color: "#c97f00" } },
+            { id: 3, tone: "crimson", title: "Step 3 · Ask the .vn TLD Server", tag: "29B · UDP", packet: "Q: hust.edu.vn → .vn", text: "Using the glue IP from Step 2, your resolver sends a fresh 29-byte RD=0 query (new random ID) directly to a.dns-servers.vn (194.0.1.18:53).", bytes: 'DST <span class="hl">194.0.1.18:53</span> | Flags=0x0000 (RD=0) | QTYPE=1 (A)', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 260, color: "#b91c2e" } },
+            { id: 4, tone: "blue", title: "Step 4 · .vn Refers to HUST NS", tag: "98B · 230.0ms", packet: "REF: HUST → 202.191.57.194", text: "The .vn server doesn't store HUST's web IP either (AN=0). It delegates zone hust.edu.vn to dns.hust.edu.vn & dns1.hust.edu.vn with glue IPs.", bytes: 'NOERROR AN=0 NS=2 AR=2 | <span class="ok">Glue: dns.hust.edu.vn = 202.191.57.194</span>', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 302, color: "#1d4ed8" } },
+            { id: 5, tone: "crimson", title: "Step 5 · Ask HUST Authoritative NS", tag: "29B · UDP", packet: "Q: hust.edu.vn → HUST", text: "Jumps straight to HUST's own authoritative server (202.191.57.194:53) with RD=0. Since this server owns the zone, it can finally answer.", bytes: 'DST <span class="hl">202.191.57.194:53</span> | Flags=0x0000 (RD=0) | Final hop', station: "st-3", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 466, color: "#b91c2e" } },
+            { id: 6, tone: "green", title: "Step 6 · Final Authoritative IP!", tag: "45B · AA=1 · 4.2ms", packet: "A: 202.191.59.134 [AA=1]", text: "dns.hust.edu.vn returns AA=1, AN=1, and 4 bytes of RDATA. Unpacking them yields hust.edu.vn's exact IPv4: 202.191.59.134 (TTL=3600s).", bytes: 'RDATA <span class="hl">CA BF 3B 86</span> → <span class="ok">202.191.59.134</span> | TTL=3600s | Exact vs dig', station: "st-0", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 518, color: "#047857" } }
+          ]
+        },
+
+        google: {
+          tabId: "tab-google",
+          domain: "google.com",
+          resultLabel: "74.125.200.102 (+5)",
+          isNx: false,
+          subtitle: "Clean 3-hop lookup · 0 timeouts · 1 TCP fallback · 6 load-balanced A records",
+          finalLblWait: "Waiting for A records…",
+          finalLblDone: "6 IPs Resolved (AA=1)",
+          finalValDone: "74.125.200.102 (+5)",
+          overviewHtml: '<strong>Fast Anycast / CDN Case</strong>Starts cold at <code>198.41.0.4</code>. Zero timeouts; returns 6 valid Google edge IPs (differs from <code>dig</code> due to geo-IP).',
+          solvedHtml: '<strong>✓ Resolved in 3 Hops</strong>Total: <code>1130.0 ms</code> (0 timeouts, 1 TCP) · <code>AN=6</code> IPs · <code>dig</code> saw <code>172.217.70.x</code> (CDN rotation).',
+          legend: [
+            ["var(--crimson)", "Outbound Query (RD=0, 28B)"],
+            ["var(--gold)", "Root TCP Referral (.com glue)"],
+            ["var(--blue)", ".com TLD Referral (Google NS)"],
+            ["var(--green)", "6 Authoritative A Records"]
+          ],
+          stations: [
+            { kicker: "Station 1 · Root ( . )", name: "a.root-servers.net", ip: "198.41.0.4:53", meta: "Replied 824B via TCP (824.0ms)", unlockAt: 1 },
+            { kicker: "Station 2 · .com TLD", name: "l.gtld-servers.net", ipLocked: "Locked (need glue)", ip: "192.41.162.30:53", meta: "Manages all .com domains", unlockAt: 2 },
+            { kicker: "Station 3 · Authoritative", name: "ns2.google.com", ipLocked: "Locked (need glue)", ip: "216.239.34.10:53", meta: "Owns google.com (4 NS total)", unlockAt: 4 }
+          ],
+          pills: [
+            "① 28B UDP · RD=0 · Q: google.com (A)",
+            "② 824B [TCP] · AN=0, NS=13, AR=26 → 192.41.162.30",
+            "③ 28B UDP · RD=0 → 192.41.162.30:53",
+            "④ 276B UDP · AN=0, NS=4, AR=8 → 216.239.34.10",
+            "⑤ 28B UDP · RD=0 → 216.239.34.10:53",
+            "⑥ 124B UDP · AA=1, AN=6 → 74.125.200.102 (+5)"
+          ],
+          crumbs: [
+            { text: "Target: google.com", at: 1 },
+            { text: "1. Root: 198.41.0.4", at: 1 },
+            { text: "2. .com: 192.41.162.30", at: 2 },
+            { text: "3. NS: 216.239.34.10", at: 4 },
+            { text: "6 IPs: 74.125.200.x", at: 6, final: true }
+          ],
+          steps: [
+            { id: 1, tone: "crimson", title: "Step 1 · Send Query to Root", tag: "28B · UDP", packet: "Q: google.com [28B]", text: "Sends a 28-byte non-recursive (RD=0) query for google.com (A) to a.root-servers.net (198.41.0.4:53).", bytes: '<span class="hl">HDR:12B</span> RD=0 | <span class="hl">QNAME:</span> 06 google 03 com 00 | QTYPE=A', station: "st-0", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 42, color: "#b91c2e" } },
+            { id: 2, tone: "gold", title: "Step 2 · Root Refers to .com (TCP)", tag: "824B · TCP", packet: "REF: .com → 192.41.162.30", text: "13 .com NS + 26 glue records exceed 512B UDP, so TC=1 triggers TCP :53 retry — returning 824B in 824.0ms with l.gtld-servers.net.", bytes: 'NOERROR [TCP] AN=0 NS=13 AR=26 | <span class="ok">Glue: l.gtld = 192.41.162.30</span>', station: "st-1", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 92, color: "#c97f00" } },
+            { id: 3, tone: "crimson", title: "Step 3 · Ask .com TLD Server", tag: "28B · UDP", packet: "Q: google.com → .com", text: "Sends a fresh 28-byte RD=0 query directly to l.gtld-servers.net (192.41.162.30:53) learned from the Root Additional section.", bytes: 'DST <span class="hl">192.41.162.30:53</span> | Flags=0x0000 (RD=0) | QTYPE=1 (A)', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 260, color: "#b91c2e" } },
+            { id: 4, tone: "blue", title: "Step 4 · .com Refers to Google NS", tag: "276B · 233.6ms", packet: "REF: ns2.google.com", text: "l.gtld-servers.net returns 4 Google nameservers (ns1–ns4.google.com) plus 8 glue records; resolver picks ns2.google.com (216.239.34.10).", bytes: 'NOERROR AN=0 NS=4 AR=8 | <span class="ok">Glue: ns2.google.com = 216.239.34.10</span>', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 302, color: "#1d4ed8" } },
+            { id: 5, tone: "crimson", title: "Step 5 · Ask Google Authoritative", tag: "28B · UDP", packet: "Q: google.com → ns2", text: "Queries ns2.google.com (216.239.34.10:53) with RD=0. Google's authoritative server picks the closest edge pool for our IP.", bytes: 'DST <span class="hl">216.239.34.10:53</span> | Flags=0x0000 (RD=0) | Final hop', station: "st-3", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 466, color: "#b91c2e" } },
+            { id: 6, tone: "green", title: "Step 6 · 6 Balanced Edge IPs!", tag: "124B · AA=1 · 71.5ms", packet: "AN=6: 74.125.200.102 (+5)", text: "Returns AA=1 with 6 A records (TTL=300s): 74.125.200.102, .139, .138, .113, .100, .101. Valid edge pool differs from dig's 172.217.70.x.", bytes: 'RDATA#1 <span class="hl">4A 7D C8 66</span> → <span class="ok">74.125.200.102 (+5)</span> | TTL=300s', station: "st-0", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 518, color: "#047857" } }
+          ]
+        },
+
+        microsoft: {
+          tabId: "tab-microsoft",
+          domain: "www.microsoft.com",
+          resultLabel: "23.53.210.103",
+          isNx: false,
+          subtitle: "3 iterative passes · 2 CNAME restarts from Root · 11 total queries · 4 TCP fallbacks",
+          finalLblWait: "Following CNAMEs…",
+          finalLblDone: "IPv4 Resolved (AA=1)",
+          finalValDone: "23.53.210.103",
+          overviewHtml: '<strong>Double CNAME Restart</strong>Each station below represents 1 full iterative pass (Root → TLD → Auth) because every alias restarts from <code>198.41.0.4</code>.',
+          solvedHtml: '<strong>✓ Resolved in 11 Hops</strong>Total: <code>8843.3 ms</code> (2 CNAME restarts, 1 timeout, 4 TCP) · Exact match with <code>dig</code>.',
+          legend: [
+            ["var(--crimson)", "Iterative Pass (Root → TLD → Auth)"],
+            ["var(--gold)", "CNAME #1 → edgekey.net"],
+            ["var(--blue)", "CNAME #2 → akamaiedge.net"],
+            ["var(--green)", "Final A Record (AA=1, TTL 20s)"]
+          ],
+          stations: [
+            { kicker: "Pass 1 · microsoft.com", name: "ns1-39.azure-dns.com", ip: "150.171.10.39:53", meta: "Via 198.41.0.4 → j.gtld (.com)", unlockAt: 1 },
+            { kicker: "Pass 2 · edgekey.net", name: "a6-65.akam.net", ipLocked: "Restart #1 needed", ip: "23.211.133.65:53", meta: "Via 198.41.0.4 → m.gtld (.net)", unlockAt: 2 },
+            { kicker: "Pass 3 · akamaiedge.net", name: "n4dscb.akamaiedge.net", ipLocked: "Restart #2 needed", ip: "113.171.230.121:53", meta: "Via .net → la1 → dscb zone", unlockAt: 4 }
+          ],
+          pills: [
+            "① Pass 1 (Q#1–4): www.microsoft.com → Azure DNS",
+            "② 82B AA=1 · CNAME → www.microsoft.com-c-3.edgekey.net",
+            "③ Pass 2 (Q#5–7): Restart Root → edgekey.net NS",
+            "④ 88B AA=1 · CNAME → e13678.dscb.akamaiedge.net",
+            "⑤ Pass 3 (Q#8–11): Restart Root → dscb.akamaiedge.net",
+            "⑥ 60B AA=1 · AN=1 → A 23.53.210.103 (TTL 20s)"
+          ],
+          crumbs: [
+            { text: "www.microsoft.com", at: 1 },
+            { text: "1. …edgekey.net", at: 2 },
+            { text: "2. e13678…akamaiedge", at: 4 },
+            { text: "n4dscb.akamaiedge", at: 5 },
+            { text: "IP: 23.53.210.103", at: 6, final: true }
+          ],
+          steps: [
+            { id: 1, tone: "crimson", title: "Step 1 · Pass 1 to Azure DNS", tag: "Q#1–4 · 1 TO", packet: "P1: www.microsoft.com", text: "Root (831B TCP) → l.gtld timeout → j.gtld (.com, 185B) delegates microsoft.com to ns1-39.azure-dns.com (150.171.10.39).", bytes: 'P1 <span class="hl">198.41.0.4</span> [TCP] → j.gtld (192.48.79.30) → 150.171.10.39', station: "st-0", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 42, color: "#b91c2e" } },
+            { id: 2, tone: "gold", title: "Step 2 · CNAME #1 → Restart!", tag: "82B · 47.9ms", packet: "CNAME: …edgekey.net", text: "Azure DNS answers with a CNAME alias (no IP yet). Our resolver saves it, checks loop guard, and restarts Pass 2 from Root.", bytes: 'CNAME → <span class="ok">www.microsoft.com-c-3.edgekey.net</span> [RESTART]', station: "st-1", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 92, color: "#c97f00" } },
+            { id: 3, tone: "crimson", title: "Step 3 · Pass 2 to Akamai (.net)", tag: "Q#5–7 · 2 TCP", packet: "P2: …edgekey.net", text: "From Root (844B TCP) → m.gtld-servers.net (573B TCP) → delegates edgekey.net to Akamai server a6-65.akam.net (23.211.133.65).", bytes: 'P2 <span class="hl">198.41.0.4</span> [TCP] → m.gtld [TCP] → 23.211.133.65', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 260, color: "#b91c2e" } },
+            { id: 4, tone: "blue", title: "Step 4 · CNAME #2 → Restart!", tag: "88B · 24.8ms", packet: "CNAME: e13678.dscb…", text: "a6-65.akam.net returns a second CNAME alias inside akamaiedge.net. Loop guard passes, triggering Pass 3 from Root again.", bytes: 'CNAME → <span class="ok">e13678.dscb.akamaiedge.net</span> [RESTART]', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 302, color: "#1d4ed8" } },
+            { id: 5, tone: "crimson", title: "Step 5 · Pass 3 to Edge Subzone", tag: "Q#8–11 · 1 TCP", packet: "P3: e13678.dscb…", text: "Root (837B TCP) → m.gtld → la1.akamaiedge.net (184.26.161.192) → delegates dscb.akamaiedge.net to n4dscb (113.171.230.121).", bytes: 'P3 .net → la1 → <span class="hl">n4dscb.akamaiedge.net (113.171.230.121)</span>', station: "st-3", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 466, color: "#b91c2e" } },
+            { id: 6, tone: "green", title: "Step 6 · Final Akamai Edge IP!", tag: "60B · AA=1 · 2.7ms", packet: "A: 23.53.210.103 [AA=1]", text: "n4dscb.akamaiedge.net finally responds AA=1, AN=1 with a short 20s TTL. Exact IPv4 match with dig after 11 total queries.", bytes: 'RDATA <span class="hl">17 35 D2 67</span> → <span class="ok">23.53.210.103</span> | TTL=20s | Exact vs dig', station: "st-0", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 518, color: "#047857" } }
+          ]
+        },
+
+        github: {
+          tabId: "tab-github",
+          domain: "github.com",
+          resultLabel: "20.6.7.17",
+          isNx: false,
+          subtitle: "Root failover (a → b) · Zero TCP fallbacks · AWS Route 53 authoritative",
+          finalLblWait: "Waiting for A record…",
+          finalLblDone: "IPv4 Resolved (AA=1)",
+          finalValDone: "20.6.7.17",
+          overviewHtml: '<strong>Failover &amp; Pure UDP</strong><code>a.root</code> timed out, so resolver failed over to <code>b.root</code> (<code>170.247.170.2</code>). All 3 replies fit in UDP (0 TCP).',
+          solvedHtml: '<strong>✓ Resolved in 4 Hops</strong>Total: <code>3340.6 ms</code> (1 timeout, 0 TCP) · Final hop: <code>4.1 ms</code> · <code>dig</code> got <code>20.247.166.64</code> (CDN).',
+          legend: [
+            ["var(--crimson)", "Outbound Query (RD=0, 28B)"],
+            ["var(--gold)", "b.root UDP Referral (.com glue)"],
+            ["var(--blue)", ".com Referral (AWS Route 53)"],
+            ["var(--green)", "Authoritative Answer (AA=1)"]
+          ],
+          stations: [
+            { kicker: "Station 1 · Root Failover", name: "b.root-servers.net", ip: "170.247.170.2:53", meta: "Used after 198.41.0.4 timed out", unlockAt: 1 },
+            { kicker: "Station 2 · .com TLD", name: "a.gtld-servers.net", ipLocked: "Locked (need glue)", ip: "192.5.6.30:53", meta: "Manages all .com domains", unlockAt: 2 },
+            { kicker: "Station 3 · AWS Route 53", name: "ns-421.awsdns-52.com", ipLocked: "Locked (need glue)", ip: "205.251.193.165:53", meta: "Owns github.com (8 NS total)", unlockAt: 4 }
+          ],
+          pills: [
+            "① 28B UDP · RD=0 · Q: github.com (A)",
+            "② 504B UDP · AN=0, NS=13, AR=12 → 192.5.6.30",
+            "③ 28B UDP · RD=0 → 192.5.6.30:53",
+            "④ 295B UDP · AN=0, NS=8, AR=2 → 205.251.193.165",
+            "⑤ 28B UDP · RD=0 → 205.251.193.165:53",
+            "⑥ 267B UDP · AA=1, AN=1 → A 20.6.7.17 (TTL 60s)"
+          ],
+          crumbs: [
+            { text: "Target: github.com", at: 1 },
+            { text: "1. b.root: 170.247.170.2", at: 1 },
+            { text: "2. .com: 192.5.6.30", at: 2 },
+            { text: "3. AWS: 205.251.193.165", at: 4 },
+            { text: "IP: 20.6.7.17", at: 6, final: true }
+          ],
+          steps: [
+            { id: 1, tone: "crimson", title: "Step 1 · Failover to b.root", tag: "28B · UDP", packet: "Q: github.com → b.root", text: "a.root-servers.net (198.41.0.4) timed out after 3.0s, so the resolver automatically switched to b.root-servers.net (170.247.170.2:53).", bytes: '<span class="hl">[TIMEOUT]</span> 198.41.0.4 → DST <span class="hl">170.247.170.2:53</span> RD=0', station: "st-0", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 42, color: "#b91c2e" } },
+            { id: 2, tone: "gold", title: "Step 2 · b.root Refers to .com", tag: "504B · 65.8ms", packet: "REF: .com → 192.5.6.30", text: "b.root fits 13 .com NS + 12 glue records inside 504B UDP (no TC=1, 0 TCP fallbacks!). Glue points to a.gtld-servers.net.", bytes: 'NOERROR [UDP] AN=0 NS=13 AR=12 | <span class="ok">Glue: a.gtld = 192.5.6.30</span>', station: "st-1", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 92, color: "#c97f00" } },
+            { id: 3, tone: "crimson", title: "Step 3 · Ask a.gtld-servers.net", tag: "28B · UDP", packet: "Q: github.com → .com", text: "Sends a fresh 28-byte RD=0 query directly to a.gtld-servers.net (192.5.6.30:53) for github.com (A).", bytes: 'DST <span class="hl">192.5.6.30:53</span> | Flags=0x0000 (RD=0) | QTYPE=1 (A)', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 260, color: "#b91c2e" } },
+            { id: 4, tone: "blue", title: "Step 4 · .com Refers to AWS NS", tag: "295B · 254.3ms", packet: "REF: ns-421.awsdns-52.com", text: "a.gtld returns 8 NS records (AWS Route 53 + NS1) and 2 glue IPs for ns-421.awsdns-52.com (205.251.193.165).", bytes: 'NOERROR AN=0 NS=8 AR=2 | <span class="ok">Glue: ns-421 = 205.251.193.165</span>', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 302, color: "#1d4ed8" } },
+            { id: 5, tone: "crimson", title: "Step 5 · Ask AWS Route 53", tag: "28B · UDP", packet: "Q: github.com → Route53", text: "Queries ns-421.awsdns-52.com (205.251.193.165:53) with RD=0 for github.com's authoritative A record.", bytes: 'DST <span class="hl">205.251.193.165:53</span> | Flags=0x0000 (RD=0) | Final hop', station: "st-3", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 466, color: "#b91c2e" } },
+            { id: 6, tone: "green", title: "Step 6 · Final GitHub Edge IP!", tag: "267B · AA=1 · 4.1ms", packet: "A: 20.6.7.17 [AA=1]", text: "Returns AA=1 in 4.1ms with 20.6.7.17 (TTL=60s). dig returned another valid Azure/GitHub IP (20.247.166.64); +trace agreed on 20.6.7.17.", bytes: 'RDATA <span class="hl">14 06 07 11</span> → <span class="ok">20.6.7.17</span> | TTL=60s | Matched +trace', station: "st-0", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 518, color: "#047857" } }
+          ]
+        },
+
+        nx: {
+          tabId: "tab-nx",
+          domain: "nonexistent-test-123.com",
+          resultLabel: "NXDOMAIN (RCODE 3)",
+          isNx: true,
+          subtitle: "Stops at .com TLD · Authoritative AA=1 proof that the domain does not exist",
+          finalLblWait: "Waiting for verdict…",
+          finalLblDone: "Stopped (AA=1)",
+          finalValDone: "NXDOMAIN (3)",
+          overviewHtml: '<strong>Negative Answer Test</strong>Stops early in <strong>4 steps</strong> at the <code>.com</code> TLD. Requires <code>AA=1</code> before trusting <code>NXDOMAIN</code>.',
+          solvedHtml: '<strong>✕ NXDOMAIN Confirmed</strong>Total: <code>4030.7 ms</code> (3 queries, 1 TO, 1 TCP) · Authoritative <code>.com</code> SOA · Exact match with <code>dig</code>.',
+          legend: [
+            ["var(--crimson)", "Outbound Query (RD=0, 42B)"],
+            ["var(--gold)", "Root TCP Referral (.com glue)"],
+            ["var(--crimson)", "Authoritative NXDOMAIN (AA=1)"]
+          ],
+          stations: [
+            { kicker: "Station 1 · Root ( . )", name: "a.root-servers.net", ip: "198.41.0.4:53", meta: "Replied 838B via TCP (793.4ms)", unlockAt: 1 },
+            { kicker: "Station 2 · .com TLD", name: "j.gtld-servers.net", ipLocked: "Locked (need glue)", ip: "192.48.79.30:53", meta: "Failover after l.gtld timed out", unlockAt: 2 },
+            { kicker: "Station 3 · Authoritative", name: "Not Reached", ipLocked: "—", ip: "—", meta: "Domain does not exist in .com", unlockAt: 99, unused: true }
+          ],
+          pills: [
+            "① 42B UDP · RD=0 · Q: nonexistent-test-123.com",
+            "② 838B [TCP] · AN=0, NS=13, AR=26 → .com glue",
+            "③ 42B UDP · RD=0 → j.gtld (192.48.79.30:53)",
+            "④ 115B UDP · AA=1, RCODE=3 NXDOMAIN (NS=1 SOA)",
+            "",
+            ""
+          ],
+          crumbs: [
+            { text: "nonexistent-test-123.com", at: 1 },
+            { text: "1. Root: 198.41.0.4", at: 1 },
+            { text: "2. .com: 192.48.79.30", at: 2 },
+            { text: "Verdict: NXDOMAIN (3)", at: 4, finalNx: true }
+          ],
+          steps: [
+            { id: 1, tone: "crimson", title: "Step 1 · Query Root for Fake Name", tag: "42B · UDP", packet: "Q: nonexistent-test-123.com", text: "Sends a 42-byte RD=0 query to a.root-servers.net (198.41.0.4:53). Root only checks the .com ending — it doesn't know if the domain exists.", bytes: '<span class="hl">HDR:12B</span> RD=0 | <span class="hl">QNAME:</span> 14 nonexistent-test-123 03 com 00', station: "st-0", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 42, color: "#b91c2e" } },
+            { id: 2, tone: "gold", title: "Step 2 · Root Refers to .com TLD", tag: "838B · TCP", packet: "REF: .com → l / j.gtld", text: "a.root replies with 838B over TCP containing 13 .com servers + 26 glue IPs. Next, l.gtld times out (3.0s) so we fail over to j.gtld.", bytes: 'NOERROR [TCP] AN=0 NS=13 AR=26 | <span class="ok">Failover: j.gtld = 192.48.79.30</span>', station: "st-1", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 92, color: "#c97f00" } },
+            { id: 3, tone: "crimson", title: "Step 3 · Ask j.gtld-servers.net", tag: "42B · UDP", packet: "Q: nonexistent… → .com", text: "Sends the 42-byte RD=0 query to j.gtld-servers.net (192.48.79.30:53), which holds the authoritative list of every registered .com domain.", bytes: 'DST <span class="hl">192.48.79.30:53</span> | Flags=0x0000 (RD=0) | QTYPE=1 (A)', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 260, color: "#b91c2e" } },
+            { id: 4, tone: "crimson", title: "Step 4 · Authoritative NXDOMAIN!", tag: "115B · AA=1 · 234.6ms", packet: "NXDOMAIN [RCODE=3, AA=1]", text: "j.gtld replies with RCODE=3 (NXDOMAIN), AA=1, and 1 .com SOA record. Checking AA=1 proves it's genuine, so we stop cleanly here.", bytes: '<span class="nx">RCODE=3 (NXDOMAIN)</span> | AA=1 AN=0 NS=1 (SOA) | Exact vs dig', station: "st-0", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 302, color: "#b91c2e" } }
+          ]
+        },
+
+        mit: {
+          tabId: "tab-mit",
+          domain: "mit.edu",
+          resultLabel: "184.84.55.146",
+          isNx: false,
+          subtitle: "Bonus missing-glue case (AR=0) · 2 recursive NS lookups · 9 hops · 5 TCP fallbacks",
+          finalLblWait: "Resolving glue…",
+          finalLblDone: "IPv4 Resolved (AA=1)",
+          finalValDone: "184.84.55.146",
+          overviewHtml: '<strong>Missing Glue (AR=0)</strong><code>.edu</code> returns Akamai NS names with <strong>zero IPv4 glue</strong>. Resolver pauses and calls itself recursively first.',
+          solvedHtml: '<strong>✓ Resolved in 9 Hops</strong>Total: <code>4113.6 ms</code> (2 glue lookups, 5 TCP) · <code>dig</code> got <code>23.15.150.186</code> (Akamai CDN).',
+          legend: [
+            ["var(--crimson)", "Queries to .edu / Glue / MIT"],
+            ["var(--gold)", "Glueless Referral (AR = 0!)"],
+            ["var(--blue)", "Recursive NS IP Found"],
+            ["var(--green)", "Final MIT Answer (AA=1)"]
+          ],
+          stations: [
+            { kicker: "Station 1 · .edu TLD", name: "d.edu-servers.net", ip: "192.31.80.30:53", meta: "Via 198.41.0.4 (820B TCP)", unlockAt: 1 },
+            { kicker: "Station 2 · Glue Lookup", name: "a18-67.akam.net", ipLocked: "Recursive NS lookup", ip: "95.101.36.67:53", meta: "Resolves usw2.akam.net IP", unlockAt: 2 },
+            { kicker: "Station 3 · MIT Auth NS", name: "usw2.akam.net", ipLocked: "Locked (NO glue!)", ip: "184.26.161.64:53", meta: "IP learned from Station 2", unlockAt: 4 }
+          ],
+          pills: [
+            "① Q#1–2: mit.edu → Root [TCP] → d.edu-servers.net",
+            "② 192B UDP · AN=0, NS=8, AR=0 (NO GLUE! usw2.akam.net)",
+            "③ Q#3–5: Recursive lookup for usw2.akam.net",
+            "④ 47B AA=1 → Glue IP: 184.26.161.64 (+asia1)",
+            "⑤ Q#9: mit.edu → usw2.akam.net (184.26.161.64:53)",
+            "⑥ 41B AA=1, AN=1 → A 184.84.55.146 (TTL 20s)"
+          ],
+          crumbs: [
+            { text: "Target: mit.edu", at: 1 },
+            { text: ".edu: AR=0 (no glue)", at: 2 },
+            { text: "usw2: 184.26.161.64", at: 4 },
+            { text: "MIT Auth: 19.0ms", at: 5 },
+            { text: "IP: 184.84.55.146", at: 6, final: true }
+          ],
+          steps: [
+            { id: 1, tone: "crimson", title: "Step 1 · Query Root & .edu TLD", tag: "Q#1–2 · TCP", packet: "Q: mit.edu → .edu", text: "Root (820B TCP) refers mit.edu to .edu server d.edu-servers.net (192.31.80.30:53). Everything looks normal — until the reply arrives.", bytes: 'Q#1 <span class="hl">198.41.0.4</span> [TCP] → d.edu-servers.net (192.31.80.30)', station: "st-0", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 42, color: "#b91c2e" } },
+            { id: 2, tone: "gold", title: "Step 2 · Glueless Referral (AR=0)!", tag: "192B · AR=0", packet: "NO GLUE: usw2.akam.net", text: ".edu delegates mit.edu to 8 Akamai nameservers (usw2.akam.net, asia1.akam.net…) but provides ZERO IPv4 glue (AR=0)!", bytes: 'NOERROR AN=0 NS=8 <span class="hl">AR=0</span> | <span class="nx">[NO-GLUE]</span> usw2.akam.net', station: "st-1", box: { left: 38.0, top: 22.0 }, stem: { x1: 681, y1: 123, x2: 681, y2: 92, color: "#c97f00" } },
+            { id: 3, tone: "crimson", title: "Step 3 · Recursive Glue Sub-Lookup", tag: "Q#3–5 · 2 TCP", packet: "GLUE-LOOKUP: usw2.akam.net", text: "Resolver pauses mit.edu and calls resolve('usw2.akam.net') from Root (824B TCP) → m.gtld (548B TCP) → a18-67.akam.net (95.101.36.67).", bytes: 'Sub-query: <span class="hl">usw2.akam.net</span> → 198.41.0.4 → m.gtld → 95.101.36.67', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 260, color: "#b91c2e" } },
+            { id: 4, tone: "blue", title: "Step 4 · Glue IPs Unlocked!", tag: "47B · 30.8ms", packet: "GLUE: 184.26.161.64", text: "a18-67.akam.net returns usw2.akam.net = 184.26.161.64 (TTL 90000s). Also resolves backup asia1.akam.net = 95.100.175.64 (Q#6–8).", bytes: '<span class="ok">[GLUE-FOUND]</span> usw2=184.26.161.64 | asia1=95.100.175.64', station: "st-2", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 328, x2: 681, y2: 302, color: "#1d4ed8" } },
+            { id: 5, tone: "crimson", title: "Step 5 · Resume mit.edu at Akamai", tag: "Q#9 · UDP", packet: "Q: mit.edu → usw2.akam", text: "Now armed with usw2.akam.net's IPv4, the resolver resumes mit.edu and sends the RD=0 query directly to 184.26.161.64:53.", bytes: 'DST <span class="hl">184.26.161.64:53</span> | Flags=0x0000 (RD=0) | Final hop', station: "st-3", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 466, color: "#b91c2e" } },
+            { id: 6, tone: "green", title: "Step 6 · Final MIT Edge IP!", tag: "41B · AA=1 · 19.0ms", packet: "A: 184.84.55.146 [AA=1]", text: "usw2.akam.net replies AA=1, AN=1 with 184.84.55.146 (TTL=20s) — identical to dig +trace's 184.84.55.146!", bytes: 'RDATA <span class="hl">B8 54 37 92</span> → <span class="ok">184.84.55.146</span> | TTL=20s | Matched +trace', station: "st-0", box: { left: 38.0, top: 58.6 }, stem: { x1: 681, y1: 432, x2: 681, y2: 518, color: "#047857" } }
+          ]
+        }
+      };
+
+      const caseTablist = document.getElementById("caseTablist");
+      const caseTabs = Array.from(caseTablist.querySelectorAll('[role="tab"]'));
+      const casePanel = document.getElementById("casePanel");
+      const mapBoard = document.getElementById("mapBoard");
+      const headDomain = document.getElementById("headDomain");
+      const headResult = document.getElementById("headResult");
+      const headSub = document.getElementById("headSub");
+      const btnPrev = document.getElementById("btnPrev");
+      const btnPlay = document.getElementById("btnPlay");
+      const btnNext = document.getElementById("btnNext");
+      const btnReset = document.getElementById("btnReset");
+      const btnSpeed = document.getElementById("btnSpeed");
+      const stepCounter = document.getElementById("stepCounter");
+      const callout = document.getElementById("callout");
+      const calloutTitle = document.getElementById("calloutTitle");
+      const calloutTag = document.getElementById("calloutTag");
+      const calloutText = document.getElementById("calloutText");
+      const calloutBytes = document.getElementById("calloutBytes");
+      const calloutStem = document.getElementById("calloutStem");
+      const calloutDot = document.getElementById("calloutDot");
+      const packetRunner = document.getElementById("packetRunner");
+      const packetChip = document.getElementById("packetChip");
+      const packetText = document.getElementById("packetText");
+      const cornerNote = document.getElementById("cornerNote");
+      const cornerLegend = document.getElementById("cornerLegend");
+      const crumbsEl = document.getElementById("crumbs");
+      const finalBox = document.getElementById("finalBox");
+      const finalLbl = document.getElementById("finalLbl");
+      const finalVal = document.getElementById("finalVal");
+
+      const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      let activeCaseKey = "hust";
+      let currentStep = 1;
+      let isPlaying = false;
+      let slowMode = true;
+      let rafId = null;
+      let autoTimer = null;
+      let lastProgress = 0.24;
+
+      function currentCase() {
+        return CASES[activeCaseKey];
+      }
+
+      function getDurationMs() {
+        if (reduceMotionQuery.matches) return 0;
+        return slowMode ? 2400 : 1200;
+      }
+
+      function positionPacket(stepNum, progress) {
+        const path = document.getElementById(`path-${stepNum}`);
+        if (!path) return;
+        const totalLen = path.getTotalLength();
+        const pt = path.getPointAtLength(totalLen * Math.max(0, Math.min(1, progress)));
+        const rect = mapBoard.getBoundingClientRect();
+        const px = (pt.x / 1200) * rect.width;
+        const py = (pt.y / 560) * rect.height;
+        packetRunner.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+      }
+
+      function stopAnimation() {
+        if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+        if (autoTimer !== null) { clearTimeout(autoTimer); autoTimer = null; }
+      }
+
+      function setPlayState(playing) {
+        isPlaying = playing;
+        btnPlay.textContent = playing ? "Pause" : "Play";
+      }
+
+      function applyCaseChrome(c) {
+        const total = c.steps.length;
+        headDomain.textContent = c.domain;
+        headResult.textContent = c.resultLabel;
+        headResult.classList.toggle("nx", Boolean(c.isNx));
+        headSub.textContent = c.subtitle;
+
+        // Legend rows
+        cornerLegend.innerHTML = c.legend
+          .map(([col, txt]) => `<div class="legend-row"><span class="legend-swatch" style="background:${col}"></span>${txt}</div>`)
+          .join("");
+
+        // Stepper dots (hide 5 & 6 for 4-step NXDOMAIN)
+        document.querySelectorAll(".step-dot").forEach((dot) => {
+          const n = Number(dot.dataset.step);
+          dot.hidden = n > total;
+        });
+
+        // Lane pills & road visibility
+        for (let i = 1; i <= 6; i++) {
+          const used = i <= total;
+          const pill = document.getElementById(`pill-${i}`);
+          pill.hidden = !used;
+          if (used) pill.textContent = c.pills[i - 1];
+          document.getElementById(`base-${i}`).classList.toggle("lane-unused", !used);
+          document.getElementById(`ctr-${i}`).classList.toggle("lane-unused", !used);
+          document.getElementById(`arr-${i}`).classList.toggle("lane-unused", !used);
+        }
+
+        // Special crimson styling for lane 4 arrow/pill on NXDOMAIN
+        const p4 = document.getElementById("path-4");
+        const a4 = document.getElementById("arr-4");
+        const pill4 = document.getElementById("pill-4");
+        if (c.isNx) {
+          p4.setAttribute("stroke", "#b91c2e");
+          a4.setAttribute("fill", "#b91c2e");
+          pill4.classList.remove("ret-tld");
+          pill4.classList.add("ret-tld-nx");
+        } else {
+          p4.setAttribute("stroke", "#1d4ed8");
+          a4.setAttribute("fill", "#1d4ed8");
+          pill4.classList.remove("ret-tld-nx");
+          pill4.classList.add("ret-tld");
+        }
+
+        // Footer breadcrumbs
+        crumbsEl.innerHTML = c.crumbs
+          .map((cr, idx) => {
+            const cls = cr.final ? "crumb final" : cr.finalNx ? "crumb final-nx" : "crumb";
+            const sep = idx < c.crumbs.length - 1 ? '<span class="crumb-sep">→</span>' : "";
+            return `<span class="${cls}" data-crumb-at="${cr.at}">${cr.text}</span>${sep}`;
+          })
+          .join("");
+      }
+
+      function renderStep(stepNum) {
+        const c = currentCase();
+        const total = c.steps.length;
+        const s = c.steps[stepNum - 1];
+        const isLast = stepNum === total;
+
+        stepCounter.textContent = `Step ${stepNum} / ${total}`;
+        btnPrev.disabled = stepNum === 1;
+        btnNext.disabled = isLast;
+
+        document.querySelectorAll(".step-dot").forEach((dot) => {
+          const n = Number(dot.dataset.step);
+          dot.classList.toggle("active", n === stepNum);
+          dot.classList.toggle("done", n < stepNum);
+        });
+
+        for (let i = 1; i <= 6; i++) {
+          const p = document.getElementById(`path-${i}`);
+          const d = document.getElementById(`dash-${i}`);
+          const a = document.getElementById(`arr-${i}`);
+          const pill = document.getElementById(`pill-${i}`);
+          const used = i <= total;
+          p.classList.toggle("traveled", used && i < stepNum);
+          p.classList.toggle("current", used && i === stepNum);
+          d.classList.toggle("current", used && i === stepNum);
+          a.classList.toggle("traveled", used && i < stepNum);
+          a.classList.toggle("current", used && i === stepNum);
+          pill.classList.toggle("traveled", used && i < stepNum);
+          pill.classList.toggle("current", used && i === stepNum);
+        }
+
+        // Stations
+        c.stations.forEach((st, idx) => {
+          const el = document.getElementById(`st-${idx + 1}`);
+          document.getElementById(`st${idx + 1}Kicker`).textContent = st.kicker;
+          document.getElementById(`st${idx + 1}Name`).textContent = st.name;
+          document.getElementById(`st${idx + 1}Meta`).textContent = st.meta;
+          const unlocked = stepNum >= st.unlockAt && !st.unused;
+          el.classList.toggle("unused", Boolean(st.unused));
+          el.classList.toggle("unlocked", unlocked);
+          el.classList.toggle("locked", !unlocked && !st.unused);
+          el.disabled = Boolean(st.unused);
+          document.getElementById(`st${idx + 1}Ip`).textContent = unlocked ? st.ip : (st.ipLocked || st.ip);
+        });
+
+        document.querySelectorAll(".station").forEach((el) => {
+          el.classList.toggle("active", el.id === s.station);
+        });
+
+        // Final box inside Resolver
+        finalBox.classList.toggle("unlocked", isLast && !c.isNx);
+        finalBox.classList.toggle("unlocked-nx", isLast && Boolean(c.isNx));
+        finalLbl.textContent = isLast ? c.finalLblDone : c.finalLblWait;
+        finalVal.textContent = isLast ? c.finalValDone : "?.?.?.?";
+
+        // Top-left corner note
+        cornerNote.classList.toggle("solved", isLast && !c.isNx);
+        cornerNote.classList.toggle("solved-nx", isLast && Boolean(c.isNx));
+        cornerNote.innerHTML = isLast ? c.solvedHtml : c.overviewHtml;
+
+        // Footer breadcrumbs
+        crumbsEl.querySelectorAll("[data-crumb-at]").forEach((el) => {
+          el.classList.toggle("unlocked", stepNum >= Number(el.dataset.crumbAt));
+        });
+
+        // Active annotation callout
+        callout.className = `callout tone-${s.tone}`;
+        callout.style.left = `${s.box.left}%`;
+        callout.style.top = `${s.box.top}%`;
+        calloutTitle.textContent = s.title;
+        calloutTag.textContent = s.tag;
+        calloutText.textContent = s.text;
+        calloutBytes.innerHTML = s.bytes;
+
+        calloutStem.setAttribute("x1", s.stem.x1);
+        calloutStem.setAttribute("y1", s.stem.y1);
+        calloutStem.setAttribute("x2", s.stem.x2);
+        calloutStem.setAttribute("y2", s.stem.y2);
+        const toneHex = { crimson: "#b91c2e", gold: "#c97f00", blue: "#1d4ed8", green: "#047857" }[s.tone];
+        calloutStem.setAttribute("stroke", toneHex);
+        calloutDot.setAttribute("cx", s.stem.x2);
+        calloutDot.setAttribute("cy", s.stem.y2);
+        calloutDot.setAttribute("fill", toneHex);
+
+        packetChip.className = `packet-chip tone-${s.tone}`;
+        packetText.textContent = s.packet;
+      }
+
+      function animateStep(stepNum, autoAdvance) {
+        const total = currentCase().steps.length;
+        stopAnimation();
+        currentStep = stepNum;
+        renderStep(stepNum);
+
+        const duration = getDurationMs();
+        if (duration === 0) {
+          lastProgress = 0.55;
+          positionPacket(stepNum, lastProgress);
+          if (autoAdvance && stepNum < total) {
+            autoTimer = setTimeout(() => animateStep(stepNum + 1, true), 1600);
+          } else if (autoAdvance) {
+            setPlayState(false);
+          }
+          return;
+        }
+
+        const start = performance.now();
+        const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+        function tick(now) {
+          const raw = Math.min(1, (now - start) / duration);
+          const p = 0.06 + ease(raw) * 0.88;
+          lastProgress = p;
+          positionPacket(stepNum, p);
+          if (raw < 1) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            rafId = null;
+            if (autoAdvance && isPlaying) {
+              if (stepNum < total) {
+                autoTimer = setTimeout(() => animateStep(stepNum + 1, true), slowMode ? 1050 : 650);
+              } else {
+                setPlayState(false);
+              }
+            }
+          }
+        }
+        lastProgress = 0.06;
+        positionPacket(stepNum, 0.06);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function goTo(stepNum, keepPlaying = false) {
+        const total = currentCase().steps.length;
+        const clamped = Math.max(1, Math.min(total, stepNum));
+        if (!keepPlaying) setPlayState(false);
+        animateStep(clamped, keepPlaying);
+      }
+
+      function selectCase(caseKey, focusTab = false) {
+        if (!CASES[caseKey]) return;
+        stopAnimation();
+        setPlayState(false);
+        activeCaseKey = caseKey;
+        const c = currentCase();
+
+        caseTabs.forEach((tab) => {
+          const selected = tab.dataset.case === caseKey;
+          tab.setAttribute("aria-selected", String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+          tab.toggleAttribute("focusgroupstart", selected);
+          if (selected) {
+            tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+            if (focusTab) tab.focus();
+          }
+        });
+        casePanel.setAttribute("aria-labelledby", c.tabId);
+
+        currentStep = 1;
+        applyCaseChrome(c);
+        renderStep(1);
+        lastProgress = 0.24;
+        requestAnimationFrame(() => positionPacket(1, lastProgress));
+      }
+
+      // Tab bar mouse & keyboard (selection follows focus inside tablist)
+      caseTabs.forEach((tab, idx) => {
+        tab.addEventListener("click", () => selectCase(tab.dataset.case, false));
+        tab.addEventListener("keydown", (e) => {
+          let nextIdx = null;
+          if (e.key === "ArrowRight") nextIdx = (idx + 1) % caseTabs.length;
+          else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + caseTabs.length) % caseTabs.length;
+          else if (e.key === "Home") nextIdx = 0;
+          else if (e.key === "End") nextIdx = caseTabs.length - 1;
+          if (nextIdx !== null) {
+            e.preventDefault();
+            selectCase(caseTabs[nextIdx].dataset.case, true);
+          }
+        });
+      });
+
+      btnPrev.addEventListener("click", () => goTo(currentStep - 1));
+      btnNext.addEventListener("click", () => goTo(currentStep + 1));
+
+      btnPlay.addEventListener("click", () => {
+        if (isPlaying) {
+          stopAnimation();
+          setPlayState(false);
+          return;
+        }
+        setPlayState(true);
+        const total = currentCase().steps.length;
+        const startStep = currentStep === total ? 1 : currentStep;
+        animateStep(startStep, true);
+      });
+
+      btnReset.addEventListener("click", () => {
+        stopAnimation();
+        setPlayState(false);
+        goTo(1);
+      });
+
+      btnSpeed.addEventListener("click", () => {
+        slowMode = !slowMode;
+        btnSpeed.textContent = slowMode ? "Slow" : "Normal";
+      });
+
+      document.querySelectorAll("[data-step]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const n = Number(el.dataset.step);
+          if (n <= currentCase().steps.length) goTo(n);
+        });
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (caseTablist.contains(e.target)) return;
+        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+        const total = currentCase().steps.length;
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          if (currentStep < total) goTo(currentStep + 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          if (currentStep > 1) goTo(currentStep - 1);
+        } else if (e.key === " " || e.code === "Space") {
+          e.preventDefault();
+          btnPlay.click();
+        } else if (e.key === "r" || e.key === "R") {
+          e.preventDefault();
+          btnReset.click();
+        }
+      });
+
+      window.addEventListener("resize", () => positionPacket(currentStep, lastProgress));
+
+      // Initial render (hust.edu.vn, static Step 1)
+      applyCaseChrome(currentCase());
+      renderStep(1);
+      requestAnimationFrame(() => positionPacket(1, lastProgress));
+    })();
+  </script>
+</body>
+</html>

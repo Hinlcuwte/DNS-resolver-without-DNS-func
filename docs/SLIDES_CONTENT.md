@@ -145,21 +145,21 @@ A compact, portable **8-slide** blueprint (**1 Cover + 6 Content + 1 Goodbye**, 
 
 ---
 
-## Slide 5 — `4. Edge Cases & Security Guards`
+## Slide 5 — `4. Edge Cases from Our Traces`
 
-**Layout:** Clean **2×2 card grid**. Each card has a tinted header bar with title left, monospace badge pill right, and 3 ultra-short bullets below.
+**Layout:** Clean **2×2 card grid**. Each card has a tinted header bar with title left, monospace badge pill right, and 3 ultra-short bullets pulled strictly from `results/traces/*.txt`.
 
 ```text
 +--------------------------------------------------+
-| 4. Edge Cases & Security Guards                  |
+| 4. Edge Cases from Our Traces                    |
 |--------------------------------------------------|
 | +----------------------+ +---------------------+ |
 | | CNAME Chains   [tag] | | Missing Glue  [tag] | |
-| | • 3 short bullets    | | • 3 short bullets   | |
+| | • 3 trace bullets    | | • 3 trace bullets   | |
 | +----------------------+ +---------------------+ |
 | +----------------------+ +---------------------+ |
-| | TC=1 Fallback  [tag] | | Security      [tag] | |
-| | • 3 short bullets    | | • 3 short bullets   | |
+| | Timeout & TCP  [tag] | | NXDOMAIN      [tag] | |
+| | • 3 trace bullets    | | • 3 trace bullets   | |
 | +----------------------+ +---------------------+ |
 +--------------------------------------------------+
 ```
@@ -167,20 +167,20 @@ A compact, portable **8-slide** blueprint (**1 Cover + 6 Content + 1 Goodbye**, 
 **On-Slide Content:**
 - **Card 1 — `CNAME Chains`** *(Gold, pill: `www.microsoft.com`)*:
   - `→ ...edgekey.net → ...akamaiedge.net`
-  - `→ 23.53.210.103 (11 hops)`
-  - `Cycle guard blocks self-loops`
-- **Card 2 — `Missing Glue (AR=0)`** *(Crimson, pill: `mit.edu (bonus)`)*:
-  - `.edu returns Akamai NS, no IPv4 glue`
-  - `Recursive lookup resolves NS IP first`
-  - `→ 184.84.55.146 (2 glue, 9 hops)`
-- **Card 3 — `TC=1 TCP Fallback`** *(Blue, pill: `RFC 1035 §4.2.2`)*:
-  - `Triggered on truncated UDP replies`
-  - `Seamless retry on same IP via TCP :53`
-  - `e.g. 5 TCP fallbacks on mit.edu`
-- **Card 4 — `Spoofing & Strict Checks`** *(Green, pill: `Response Checks`)*:
-  - `Match Tx ID, source IP, and QR = 1`
-  - `Drop out-of-zone NS delegations`
-  - `Require AA = 1 for NXDOMAIN / NODATA`
+  - `2 CNAME restarts → 23.53.210.103`
+  - `11 hops total · exact match with dig`
+- **Card 2 — `Missing Glue (AR=0)`** *(Crimson, pill: `mit.edu`)*:
+  - `.edu returns Akamai NS with AR = 0`
+  - `2 recursive lookups: usw2 & asia1`
+  - `→ 184.84.55.146 (9 hops, 5 TCP)`
+- **Card 3 — `Timeout & TC=1 TCP`** *(Blue, pill: `hust / github`)*:
+  - `a.root timed out (3.0s) → b.root`
+  - `TC=1 on Root/TLD → TCP :53 retry`
+  - `hust (521B TCP), google (824B TCP)`
+- **Card 4 — `Authoritative NXDOMAIN`** *(Green, pill: `nonexistent-123`)*:
+  - `l.gtld timed out → j.gtld (.com)`
+  - `AA = 1, RCODE = 3, NS = 1 SOA`
+  - `Stops in 3 hops (exact match vs dig)`
 
 ---
 

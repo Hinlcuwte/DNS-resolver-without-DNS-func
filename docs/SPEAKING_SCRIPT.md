@@ -11,7 +11,7 @@ Companion presenter script for [SLIDES_CONTENT.md](SLIDES_CONTENT.md) and [Itera
 |   2   | Content 1 | Goal, Constraints & Iterative (RD=0) |  ~50s  | 5 stdlib rules + `RD=1` vs. `RD=0`        |
 |   3   | Content 2 | RFC 1035 Packet & `0xC0` Compression |  ~50s  | 29-byte query & loop-safe pointer jumping |
 |   4   | Content 3 | Iterative Resolution Loop            |  ~50s  | Spine flow & 4 decision branches          |
-|   5   | Content 4 | Edge Cases & Security Guards         |  ~45s  | Real-world CNAME, glue, TCP, spoofing     |
+|   5   | Content 4 | Edge Cases from Our Traces           |  ~45s  | CNAME, glue, timeout/TCP, NXDOMAIN        |
 |   6   | Content 5 | Verification: Wireshark & `dig`      |  ~50s  | 6/6 RCODEs match, `BADCOOKIE`, CDN/cache  |
 |   7   | Content 6 | Code Map & Live Demo                 |  ~50s  | 3 modules + live CLI run / `index.html`   |
 |   8   | Goodbye   | Thank You                            |  ~15s  | Wrap-up & invite questions                |
@@ -82,19 +82,19 @@ Companion presenter script for [SLIDES_CONTENT.md](SLIDES_CONTENT.md) and [Itera
 
 ---
 
-## Slide 5 — Edge Cases & Security Guards (`~45s`)
+## Slide 5 — Edge Cases from Our Traces (`~45s`)
 
 > `[Gesture across each of the 4 cards]`
 >
-> "Here are the four real-world edge cases and security guards in action.
+> "Every edge case on this slide comes straight from our saved trace files in `results/traces/`.
 >
-> First, **`CNAME` chains**: `www.microsoft.com` bounces through two Akamai aliases—`edgekey.net` and `akamaiedge.net`—across 11 hops to land on `23.53.210.103`.
+> First, **`CNAME` chains**: `www.microsoft.com` bounces through two Akamai aliases—`edgekey.net` and `akamaiedge.net`—with 2 restarts from Root across 11 hops to match `dig` at `23.53.210.103`.
 >
-> Second, **missing glue**: none of the 5 required domains triggered a glueless referral during this run, so I added `mit.edu` as a bonus test. The `.edu` servers return Akamai nameservers with zero IPv4 glue, forcing 2 recursive sub-lookups before reaching `184.84.55.146`.
+> Second, **missing glue**: `mit.edu`'s `.edu` servers return Akamai nameservers with `AR=0`, forcing 2 recursive lookups (`usw2` and `asia1.akam.net`) before landing on `184.84.55.146` in 9 hops and 5 TCP fallbacks.
 >
-> Third, **`TC=1` TCP fallback**: `mit.edu` alone triggered 5 seamless TCP retries when UDP responses were truncated.
+> Third, **timeouts and `TC=1` TCP fallback**: `a.root` timed out after 3 seconds on `hust.edu.vn` and `github.com`, failing over cleanly to `b.root`; oversized replies on `hust.edu.vn` (`521B`) and `google.com` (`824B`) retried automatically over TCP port 53.
 >
-> Fourth, **spoofing and strict checks**: every reply must match the transaction ID, source IP, and `QR=1` response bit; out-of-zone NS delegations are dropped; and I only trust `NXDOMAIN` or `NODATA` when `AA=1` is set."
+> Fourth, **authoritative `NXDOMAIN`**: for `nonexistent-test-123.com`, `l.gtld` timed out so we failed over to `j.gtld`, which returned `AA=1`, `RCODE=3`, and a `.com` SOA—stopping cleanly in 3 hops."
 
 *Transition:* "Let's check the actual verification results against both Wireshark and `dig`."
 
